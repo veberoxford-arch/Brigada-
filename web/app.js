@@ -19,7 +19,7 @@ const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const safeId = s => String(s).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || nid();
 const cap = s => s ? s.charAt(0).toLocaleUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 
 /* ---------- tax presets (2026) ---------- */
 const TAXP = {
@@ -28,7 +28,29 @@ const TAXP = {
   sk_dopc: { cur: 'EUR', rate: 6.5, soc: { mode: 'all', thr: 0, pct: 9.4, parts: [['Starobné', 4], ['Invalidné', 3], ['Nemocenské', 1.4], ['V nezamestnanosti', 1]] }, hea: { mode: 'all', thr: 0, pct: 5 }, tax: { pct: 19, decl: true, allow: 'base', amt: 497.23, deduct: true, wpct: 0, wlim: 0 } },
   cz_dpp: { cur: 'CZK', rate: 180, soc: { mode: 'allif', thr: 12000, pct: 7.1, parts: [['Důchodové', 6.5], ['Nemocenské', 0.6]] }, hea: { mode: 'allif', thr: 12000, pct: 4.5 }, tax: { pct: 15, decl: true, allow: 'credit', amt: 2570, deduct: false, wpct: 15, wlim: 11999 } }
 };
+/* Slovak yearly tax-free allowance (NČZD): full amount up to `lim` of the yearly base, above it `x − base/3`. */
+const SK_NCZD = { 2026: { yr: 5966.73, lim: 26083.13, x: 14661.11 }, 2027: { yr: 6199.62, lim: 27101.20, x: 15233.35 } };
+/* Changes that start on a given month, applied on top of a ready-made preset. */
+const TAXCH = {
+  sk_dbps: [{ from: '2027-01', soc: { thr: 300 }, tax: { amt: 516.64 } }],
+  sk_dovp: [{ from: '2027-01', tax: { amt: 516.64 } }],
+  sk_dopc: [{ from: '2027-01', tax: { amt: 516.64 } }]
+};
+['sk_dbps', 'sk_dovp', 'sk_dopc'].forEach(k => { TAXP[k].yr = 'sk'; });
 const PRESET_IDS = Object.keys(TAXP);
+/* The tax settings that apply to a month: the chosen settings plus any dated change of its preset. */
+function taxFor(ym) {
+  const P = S.set.tax, ch = PRESET_IDS.includes(P.pid) ? TAXCH[P.pid] : P.ch;
+  if (!ch || !ch.length) return P;
+  let o = null;
+  ch.forEach(c => { if (ym >= c.from) { o = o || clone(P); if (c.soc) Object.assign(o.soc, c.soc); if (c.hea) Object.assign(o.hea, c.hea); if (c.tax) Object.assign(o.tax, c.tax); } });
+  return o || P;
+}
+const yrKind = P => P.yr || (PRESET_IDS.includes(P.pid) ? TAXP[P.pid].yr : null);
+function yearAllowance(P, y, base) {
+  if (yrKind(P) === 'sk') { const n = SK_NCZD[y] || SK_NCZD[Math.max(...Object.keys(SK_NCZD).map(Number))]; return base <= n.lim ? n.yr : Math.max(0, n.x - base / 3); }
+  let a = 0; for (let m = 1; m <= 12; m++) a += +taxFor(y + '-' + pad(m)).tax.amt || 0; return a;
+}
 
 /* ---------- language ---------- */
 const LANGS = ['ru', 'uk', 'sk', 'en'];
@@ -114,7 +136,7 @@ function contrib(c, g) {
   return { base: 0, amt: 0 };
 }
 function calc(ym, extra) {
-  const P = S.set.tax;
+  const P = taxFor(ym);
   let list = Object.values(S.shifts).filter(s => s.date && s.date.startsWith(ym));
   if (extra) list = list.concat([extra]);
   const h = list.reduce((a, s) => a + hrs(s), 0), g = r2(list.reduce((a, s) => a + gross(s), 0));
@@ -183,7 +205,7 @@ function socText(c, mode, thr, g) {
   return g >= thr ? t('sp_allif', eur(thr)) : t('sp_allif_under', eur(thr));
 }
 function renderEarn() {
-  const c = calc(sm), P = S.set.tax, T = P.tax, sh = paidShare(c);
+  const c = calc(sm), P = taxFor(sm), T = P.tax, sh = paidShare(c);
   roll($('eNet'), c.net, eur);
   $('eSub').textContent = t('earn_sub', eur(c.g), hf(c.h));
   const parts = [[t('leg_net'), c.net, 'var(--green)'], [t('leg_soc'), c.soc, 'var(--acc)'], [t('leg_hea'), c.hea, 'var(--acc2)'], [t('leg_tax'), c.tax, 'var(--red)']].filter((p, i) => i === 0 || p[1] > 0 || (i === 1 && P.soc.mode !== 'none') || (i === 2 && P.hea.mode !== 'none') || i === 3);
@@ -209,7 +231,42 @@ function renderEarn() {
   $('eSteps').innerHTML = html;
   const Pp = v => r2(v * sh), O = v => r2(v - r2(v * sh)), mm = (v, f) => f ? neg(v) : eur(v);
   const rows = [[t('row_gross'), c.g, 0], [t('row_soc'), c.soc, 1]].concat(P.hea.mode !== 'none' ? [[t('row_hea'), c.hea, 1]] : []).concat([[t('row_tax'), c.tax, 1], [t('row_net'), c.net, 0]]);
+  renderYearTax();
   $('eSplit').innerHTML = `<thead><tr><th></th><th>${esc(t('col_paid'))}</th><th>${esc(t('col_owed'))}</th><th>${esc(t('col_total'))}</th></tr></thead><tbody>${rows.map(([l, v, f]) => `<tr><td>${esc(l)}</td><td>${mm(Pp(v), f)}</td><td>${mm(O(v), f)}</td><td>${mm(v, f)}</td></tr>`).join('')}</tbody>`;
+}
+/* Income tax for the year of the chosen month: withheld each month vs. the tax due for the whole year. */
+function yearTax(y) {
+  const rows = []; let base = 0, withheld = 0, final = 0, g = 0;
+  for (let m = 1; m <= 12; m++) {
+    const ym = y + '-' + pad(m), c = calc(ym); if (!c.list.length) continue;
+    g += c.g;
+    if (c.wh) { final += c.tax; rows.push({ ym, base: c.g, tax: c.tax, wh: true }); continue; }
+    base += c.base; withheld += c.tax; rows.push({ ym, base: c.base, tax: c.tax });
+  }
+  const T = taxFor(y + '-12'), Tt = T.tax; base = r2(Math.max(0, base));
+  let due = 0, allow = 0;
+  if (Tt.allow === 'credit') { allow = r2(12 * (+Tt.amt || 0)); due = Math.max(0, r2(base * Tt.pct / 100) - allow); }
+  else if (Tt.allow === 'base') { allow = r2(yearAllowance(T, y, base)); due = r2(Math.max(0, base - allow) * Tt.pct / 100); }
+  else due = r2(base * Tt.pct / 100);
+  return { rows, g: r2(g), base, allow, withheld: r2(withheld), final: r2(final), due, back: r2(withheld - due), kind: Tt.allow };
+}
+function renderYearTax() {
+  const y = +sm.slice(0, 4), Y = yearTax(y), el = $('eYear');
+  if (!Y.rows.length) { el.innerHTML = `<p class="empty">${esc(t('yt_empty', y))}</p>`; return; }
+  const ln = (a, b, cls) => `<div class="ln${cls ? ' ' + cls : ''}"><span>${esc(a)}</span><span class="n">${b}</span></div>`;
+  const fut = sm.slice(0, 4) >= today().slice(0, 4);
+  let h = `<div class="stp"><div class="sh2"><b>${esc(t('yt_withheld'))}</b><span class="n">${eur(Y.withheld)}</span></div>`;
+  h += Y.rows.map(r => ln(monName(r.ym) + (r.wh ? ' · ' + t('yt_final') : ''), eur(r.tax), r.ym > today().slice(0, 7) ? 'fut' : '')).join('') + '</div>';
+  h += `<div class="stp"><div class="sh2"><b>${esc(t('yt_due'))}</b><span class="n">${eur(Y.due)}</span></div>`;
+  h += ln(t('yt_base'), eur(Y.base));
+  if (Y.kind === 'base') h += ln(t('yt_allow'), neg(Math.min(Y.allow, Y.base)));
+  if (Y.kind === 'credit') h += ln(t('s_credit', eur(Y.allow)), neg(Math.min(Y.allow, r2(Y.base * taxFor(y + '-12').tax.pct / 100))));
+  h += '</div>';
+  const back = Y.back;
+  h += `<div class="stp tot ${back > 0 ? 'back' : back < 0 ? 'owe' : ''}"><div class="sh2"><b>${esc(back >= 0 ? t('yt_back') : t('yt_owe'))}</b><span class="n">${eur(Math.abs(back))}</span></div><p>${esc(back > 0 ? t('yt_back_p') : back < 0 ? t('yt_owe_p') : t('yt_zero_p'))}</p></div>`;
+  h += `<p class="fine">${esc(t('yt_fine'))}${fut ? ' ' + esc(t('yt_plan')) : ''}${Y.final ? ' ' + esc(t('yt_final_p')) : ''}</p>`;
+  el.innerHTML = h;
+  $('eYearT').textContent = t('yt_h', y);
 }
 function renderPay() {
   if ($('pay').contains(document.activeElement)) return;
@@ -480,7 +537,7 @@ function renderTaxPage() {
   ['soc', 'hea'].forEach(k => { const m = P[k].mode; $('tx_' + k + '_thr').disabled = m === 'none' || m === 'all'; $('tx_' + k + '_pct').disabled = m === 'none'; });
   $('tx_amt').disabled = P.tax.allow === 'none' || !P.tax.decl; $('tx_allow').disabled = !P.tax.decl; $('tx_wlim').disabled = !(+P.tax.wpct > 0);
 }
-function taxChanged(nameOnly) { const P = S.set.tax; if (!nameOnly && PRESET_IDS.includes(P.pid)) P.pid = 'custom'; if (!nameOnly && P.pid && P.pid.startsWith('my:')) P.pid = 'custom'; setLang(); applyI18n(); cache(); render(); renderTaxPage(); saveSet(); }
+function taxChanged(nameOnly) { const P = S.set.tax; if (!nameOnly && PRESET_IDS.includes(P.pid)) { if (TAXCH[P.pid]) P.ch = clone(TAXCH[P.pid]); if (TAXP[P.pid].yr) P.yr = TAXP[P.pid].yr; P.pid = 'custom'; } if (!nameOnly && P.pid && P.pid.startsWith('my:')) P.pid = 'custom'; setLang(); applyI18n(); cache(); render(); renderTaxPage(); saveSet(); }
 $('p-tax').addEventListener('click', e => {
   const pr = e.target.closest('[data-preset]'), mi = e.target.closest('[data-mine]'), dv = e.target.closest('[data-delvar]');
   if (pr) { const id = pr.dataset.preset, keepRate = S.set.tax.cur === TAXP[id].cur ? S.set.tax.rate : null; S.set.tax = { ...clone(TAXP[id]), pid: id, name: '' }; if (keepRate != null) S.set.tax.rate = keepRate; taxChanged(true); toast(t('applied', t('p_' + id))); }
@@ -655,7 +712,7 @@ async function makePdf() {
   // tax by month
   let y = doc.lastAutoTable.finalY + 26; if (y > doc.internal.pageSize.getHeight() - 140) { doc.addPage(); y = 50; }
   doc.setFont('Inter', 'bold'); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(t('pdf_tax_h'), M, y);
-  const P = S.set.tax, withHea = P.hea.mode !== 'none', tot = { g: 0, s: 0, h: 0, x: 0, n: 0 };
+  const P = taxFor(R.b.slice(0, 7)), withHea = P.hea.mode !== 'none' || taxFor(R.a.slice(0, 7)).hea.mode !== 'none', tot = { g: 0, s: 0, h: 0, x: 0, n: 0 };
   const tb = months.map(({ ym, c }) => { tot.g += c.g; tot.s += c.soc; tot.h += c.hea; tot.x += c.tax; tot.n += c.net; return [monName(ym), eur(c.g), neg(c.soc)].concat(withHea ? [neg(c.hea)] : []).concat([neg(c.tax), eur(c.net)]).map((v, i) => i ? RT(v) : v); });
   const right = {}; for (let i = 1; i <= (withHea ? 5 : 4); i++) right[i] = { halign: 'right' };
   doc.autoTable({ ...tbl, startY: y + 10, head: [[t('th_month'), t('col_gross'), t('col_soc')].concat(withHea ? [t('col_hea')] : []).concat([t('col_tax'), t('col_net')]).map((v, i) => i ? RT(v) : v)], body: tb,

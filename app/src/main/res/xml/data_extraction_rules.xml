@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the shifts file is included in the user's Google backup and in phone-to-phone transfer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="data.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="data.json" />
+    </device-transfer>
+</data-extraction-rules>

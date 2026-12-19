@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мои бригады</title>
+<meta name="claude:search" content="Планер студенческих бригад (DBPŠ) на русском, украинском, словацком и английском: смены по неделям, заработок с разбором отчислений и налога, аналитика по местам, заметки со звёздами и калькулятор для сравнения двух смен. Время выбирается барабанами, есть резервная копия данных. Похоже на приложение-еженедельник и калькулятор зарплаты.">
+<meta name="color-scheme" content="light dark">
+<style>
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-cyrillic-ext-wght-normal.woff2) format('woff2-variations');unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-cyrillic-wght-normal.woff2) format('woff2-variations');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-latin-ext-wght-normal.woff2) format('woff2-variations');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-latin-wght-normal.woff2) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Space Grotesk";font-style:normal;font-display:swap;font-weight:300 700;src:url(fonts/space-grotesk-latin-ext-wght-normal.woff2) format('woff2-variations');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Space Grotesk";font-style:normal;font-display:swap;font-weight:300 700;src:url(fonts/space-grotesk-latin-wght-normal.woff2) format('woff2-variations');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{color-scheme:light;--bg:#fff;--ink:#0b0b0b;--mute:#5f5f5f;--line:#e3e3e3;--card:#f4f5f7;--field:#dce9ff;--fink:#0a1a33;--tint:#dce9ff;--acc:#1d5fd1;--acc-ink:#fff;--rbg:#fde8e6;--rfg:#b3342a;--gbg:#e3f6ea;--gfg:#1e7a47;--red:#e5534b;--green:#2ea667;--gold:#f0a400;--shade:rgba(0,0,0,.55);--num:"Space Grotesk",Inter,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b0b0d;--ink:#f1f2f4;--mute:#9ea3ab;--line:#272a30;--card:#16181c;--field:#0f1b30;--fink:#d4e4ff;--tint:#1a2d4d;--acc:#8ab4ff;--acc-ink:#0a1a33;--rbg:#3a1714;--rfg:#ff9b90;--gbg:#123222;--gfg:#7fdca6;--shade:rgba(0,0,0,.7)}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0d;--ink:#f1f2f4;--mute:#9ea3ab;--line:#272a30;--card:#16181c;--field:#0f1b30;--fink:#d4e4ff;--tint:#1a2d4d;--acc:#8ab4ff;--acc-ink:#0a1a33;--rbg:#3a1714;--rfg:#ff9b90;--gbg:#123222;--gfg:#7fdca6;--shade:rgba(0,0,0,.7)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:hidden;padding-bottom:calc(76px + var(--ib,0px) + env(safe-area-inset-bottom));overscroll-behavior-y:none}
+h1,h2,h3{line-height:1.08;margin:0;font-weight:800}h1{font-size:clamp(22px,5vw,36px)}h2{font-size:clamp(20px,4.5vw,28px)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer;color:var(--ink)}
+button.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.n{font-family:var(--num);font-variant-numeric:tabular-nums}.mute{color:var(--mute)}.empty{color:var(--mute);padding:14px 0;font-size:15px}
+.tab{display:none}.tab.on{display:block}.sec{padding:20px 0 4px}.sec>h2{margin-bottom:10px}
+.stars{color:var(--gold);letter-spacing:1px;white-space:nowrap;font-size:15px}.stars i{color:var(--line);font-style:normal}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--field);color:var(--fink);padding:calc(14px + var(--it,0px)) 0 16px}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.mnav{display:flex;gap:6px;align-items:center}
+.mnav button{background:transparent;border-color:currentColor;color:inherit;width:40px;min-height:40px;padding:0}
+.mName{font-weight:600;min-width:7em;text-align:center;font-size:15px}
+.big{font:700 clamp(44px,12vw,88px)/.95 var(--num);letter-spacing:-.02em;margin-top:12px}
+.sub{font-weight:600;font-size:14px;margin-top:6px}
+.pleg{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;margin:12px 0 6px;flex-wrap:wrap}
+.pbar{display:flex;height:14px;border-radius:4px;overflow:hidden;border:1.5px solid currentColor}.pbar i{background:currentColor;display:block}
+</style>
+
+<section class="tab" id="t-week">
+ <header class="hero"><div class="wrap">
+  <div class="hrow"><h1 data-t="app">Мои бригады</h1><div class="mnav"><button data-mn="-1" data-ta="prev_month">‹</button><span class="mName">—</span><button data-mn="1" data-ta="next_month">›</button></div></div>
+  <div class="big" id="wNet">0 €</div>
+  <div class="sub n" id="wSub"></div>
+  <div class="pleg n" id="wLeg"></div>
+  <div class="pbar"><i id="wBar"></i></div>
+ </div></header>
+
+ <style>
+ #t-week{touch-action:pan-y}
+ #week{padding-top:16px}
+ .wbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+ .wbar .ctl{display:flex;gap:6px;align-items:center}
+ .wbar .ctl button{border:0}.wbar .ctl .sq{width:40px;min-height:40px;padding:0}#wToday{min-height:40px}
+ #wTot{font-size:14px}
+ .days{border-top:2px solid var(--ink);max-width:760px}
+ .day{padding:4px 0 6px;border-bottom:1px solid var(--line)}
+ .day.off{padding:3px 0}
+ .dd{display:flex;gap:6px;align-items:center;white-space:nowrap;min-height:36px}.dd b{font-size:15px}.dd span{font-size:13px;color:var(--mute)}
+ .shs{padding-left:12px;border-left:3px solid var(--tint);margin:2px 0 2px 2px}
+ .day.today .shs{border-left-color:var(--acc)}
+ .day.today .dd b,.day.today .dd span{color:var(--acc)}
+ .plus{margin-left:auto;width:34px;height:34px;min-height:34px;padding:0;border:0;border-radius:50%;background:var(--tint);color:var(--acc);font-size:22px;line-height:1;font-weight:500;display:grid;place-items:center}
+ .shc{position:relative}
+ .sh{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:4px 0;min-height:44px;line-height:1.4}
+ .sh .t1{font-size:16px;padding-right:8.2em;min-height:30px}
+ .sh .pl{font-weight:700}.sh .dp{font-weight:400;color:var(--mute);font-size:14px}
+ .sh .t2{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute)}.sh .t2 .n{font-weight:600;color:var(--ink);font-size:15px;white-space:nowrap}
+ .pi{position:absolute;right:0;top:4px;border:0;min-height:28px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--rbg);color:var(--rfg);display:flex;gap:6px;align-items:center;white-space:nowrap}
+ .pi::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+ .pi.ok{background:var(--gbg);color:var(--gfg)}.pi.ok::before{display:none}
+ .days.sl{animation:sl .22s ease-out}.days.sr{animation:sr .22s ease-out}
+ @keyframes sl{from{transform:translateX(30px);opacity:.4}}@keyframes sr{from{transform:translateX(-30px);opacity:.4}}
+ .up{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink);max-width:760px}
+ .up li button{display:grid;grid-template-columns:3.6em minmax(0,1fr) auto;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;padding:8px 0;align-items:center}
+ .up .dt{font-weight:700;line-height:1.1}.up .dt small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+ .up .w{font-size:14px;color:var(--mute)}.up .w b{color:var(--ink);font-size:16px}.up .r{text-align:right;font-weight:600}
+ .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;vertical-align:middle}.dot.ok{background:var(--green)}
+ </style>
+ <div class="wrap">
+  <div id="week">
+   <div class="wbar">
+    <div><h2 id="wTitle"></h2><div id="wTot" class="mute n"></div></div>
+    <div class="ctl"><button class="sq" id="wPrev" data-ta="prev_week">‹</button><button id="wToday" data-t="today">Сегодня</button><button class="sq" id="wNext" data-ta="next_week">›</button><button class="pri" id="wAdd" data-t="add_shift">+ Смена</button></div>
+   </div>
+   <div class="days" id="days"></div>
+  </div>
+  <div class="sec"><h2 data-t="upcoming">Будущие смены</h2><ul class="up" id="up"></ul></div>
+ </div>
+</section>
+
+<style>
+.sbar{display:flex;height:22px;border-radius:5px;overflow:hidden;margin-top:14px;background:var(--tint)}.sbar i{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;font-weight:600;margin-top:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.stp{border-top:2px solid var(--ink);padding:12px 0 14px}
+.sh2{display:flex;justify-content:space-between;gap:10px;font-size:18px;align-items:baseline}.sh2 .n{font-weight:700;white-space:nowrap}
+.stp p{margin:4px 0 8px;color:var(--mute);font-size:14px}
+.ln{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}.ln .n{white-space:nowrap;flex:none}.ln span:first-child{flex:1}
+.stp.tot{border-top-width:3px}.stp.tot .sh2{font-size:24px}
+.fine{font-size:13px;color:var(--mute);max-width:70ch}
+.ht{width:100%;border-collapse:collapse;border-top:2px solid var(--ink);font-size:14px}
+.ht th,.ht td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.ht th{font-size:13px;color:var(--mute);font-weight:600}.ht th:first-child,.ht td:first-child{text-align:left;font-weight:600}
+.ht tr.net td{font-weight:800;font-size:15px}
+table.pt{width:100%;border-collapse:collapse;border-top:2px solid var(--ink)}
+.pt th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+.pt td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}.pt td.n,.pt th.r{text-align:right}
+.pd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pd input[type=checkbox]{width:22px;height:22px;accent-color:var(--green)}
+.pd input[type=number]{width:6.5em;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg)}
+.cnt{font-size:13px;color:var(--mute);font-weight:400}
+tr.ok td:first-child{box-shadow:inset 4px 0 0 var(--green)}
+@media(max-width:600px){.ht{font-size:13px}.ht th,.ht td{padding:6px 2px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td:first-child{padding-inline-start:0;font-size:16px}.pt.stack td.n{text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute)}tr.ok td:first-child{box-shadow:none}}
+.setsec summary{font-weight:700;font-size:20px;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px 18px;margin-top:12px}
+.sg label{display:grid;gap:4px;font-size:14px;color:var(--mute)}.sg label.ck{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px}
+.sg input[type=number],.sg select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--ink)}
+.sg input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);flex:none}
+.bk{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#bPaste{width:100%;min-height:90px;margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font:13px/1.4 ui-monospace,monospace;color:var(--ink)}
+</style>
+<section class="tab" id="t-earn">
+ <header class="hero"><div class="wrap">
+  <div class="hrow"><h1 data-t="earn">Заработок</h1><div class="mnav"><button data-mn="-1" data-ta="prev_month">‹</button><span class="mName">—</span><button data-mn="1" data-ta="next_month">›</button></div></div>
+  <div class="big" id="eNet">0 €</div>
+  <div class="sub n" id="eSub"></div>
+  <div class="sbar" id="eBar"></div>
+  <div class="leg n" id="eLeg"></div>
+ </div></header>
+ <div class="wrap">
+  <div class="sec"><h2 data-t="where_money">Куда уходят деньги</h2><div id="eSteps"></div></div>
+  <div class="sec"><h2 data-t="paid_debt">Выплачено и долг</h2><div style="overflow-x:auto"><table class="ht n" id="eSplit"></table></div></div>
+  <div class="sec"><h2 data-t="payouts">Выплаты по месяцам</h2><table class="pt stack"><thead><tr><th data-t="th_month"></th><th class="r" data-t="th_hours"></th><th class="r" data-t="th_gross"></th><th class="r" data-t="th_net"></th><th data-t="th_came"></th></tr></thead><tbody id="pay"></tbody></table></div>
+  <details class="sec setsec" id="set" open>
+   <summary data-t="settings">Настройки</summary>
+   <div class="sg">
+    <label><span data-t="set_lang"></span><select id="sLang"><option value="auto" data-t="lang_auto"></option><option value="ru">Русский</option><option value="uk">Українська</option><option value="sk">Slovenčina</option><option value="en">English</option></select></label>
+    <label><span data-t="set_theme"></span><select id="sTheme"><option value="auto" data-t="th_sys"></option><option value="light" data-t="th_light"></option><option value="dark" data-t="th_dark"></option></select></label>
+    <label><span data-t="set_rate"></span><input type="number" step="0.01" min="0" inputmode="decimal" id="sRate"></label>
+    <label class="ck"><input type="checkbox" id="sEx"><span data-t="set_ex"></span></label>
+    <label><span data-t="set_free"></span><input type="number" step="0.01" min="0" inputmode="decimal" id="sFree"></label>
+    <label><span data-t="set_soc"></span><input type="number" step="0.1" min="0" inputmode="decimal" id="sSoc"></label>
+    <label class="ck"><input type="checkbox" id="sNc"><span data-t="set_nc"></span></label>
+    <label><span data-t="set_lim"></span><input type="number" step="0.01" min="0" inputmode="decimal" id="sLim"></label>
+    <label><span data-t="set_tax"></span><input type="number" step="0.1" min="0" inputmode="decimal" id="sTax"></label>
+   </div>
+  </details>
+  <div class="sec">
+   <h2 data-t="backup">Резервная копия</h2>
+   <p class="fine" data-t="backup_p"></p>
+   <div class="bk"><button class="pri" id="bExp" data-t="b_export"></button><button id="bImp" data-t="b_import"></button><input type="file" id="bFile" accept=".json,application/json,text/plain" hidden></div>
+   <textarea id="bPaste" data-tp="b_paste" spellcheck="false" autocomplete="off"></textarea>
+   <div class="bk"><button id="bLoad" data-t="b_load"></button></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.seg{display:flex;background:var(--tint);border-radius:10px;padding:3px;gap:3px;margin-top:12px}
+.seg button{flex:1;border:0;background:none;min-height:40px;color:inherit;font-weight:600;padding:0 2px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.acust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}.acust label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.acust input{min-height:44px;border:0;border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.kpi div{display:grid}.kpi span{font-size:13px;font-weight:600;opacity:.8}.kpi b{font-size:20px;line-height:1.2}
+.kpi div:first-child{grid-column:1/-1}.kpi div:first-child b{font-size:clamp(40px,11vw,72px);line-height:1}
+@media(max-width:600px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.br{padding:10px 0;border-bottom:1px solid var(--line)}
+.bt{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.bt .n{margin-left:auto;font-weight:700}
+.bb{height:12px;border-radius:3px;background:var(--card);overflow:hidden;margin:6px 0 4px}.bb i{display:block;height:100%;background:var(--acc)}
+.bs{font-size:13px;color:var(--mute)}
+.mr{display:grid;grid-template-columns:4.2em minmax(0,1fr) 6.5em;gap:8px;align-items:center;font-size:14px;padding:4px 0}.mr .bb{margin:0}.mr .n{text-align:right}
+</style>
+<section class="tab" id="t-stats">
+ <header class="hero"><div class="wrap">
+  <div class="hrow"><h1 data-t="stats">Аналитика</h1><div class="mnav" id="aNav"><button data-ak="-1" data-ta="back">‹</button><span class="mName" id="aLabel" style="min-width:9em">—</span><button data-ak="1" data-ta="fwd">›</button></div></div>
+  <div class="seg" role="group"><button data-am="w" data-t="p_week"></button><button data-am="m" data-t="p_month"></button><button data-am="h" data-t="p_half"></button><button data-am="y" data-t="p_year"></button><button data-am="c" data-t="p_dates"></button></div>
+  <div class="acust" id="aCust" hidden><label><span data-t="from"></span><input type="date" id="aFrom"></label><label><span data-t="to"></span><input type="date" id="aTo"></label></div>
+  <div class="kpi" id="aKpi"></div>
+ </div></header>
+ <div class="wrap">
+  <div class="sec"><h2 data-t="by_place">По местам</h2><div id="aPlaces"></div></div>
+  <div class="sec" id="aSerW"><h2 id="aSerT"></h2><div id="aSer"></div></div>
+ </div>
+</section>
+
+<style>
+.pc{border-top:2px solid var(--ink);padding:12px 0 6px;margin-bottom:12px}
+.ph{display:flex;justify-content:space-between;gap:10px;align-items:start}.ph>div{flex:1}.ph h3{margin:0 0 4px;font-size:20px;overflow-wrap:anywhere}
+.ph button{flex:none;min-height:40px;border:0;font-size:15px}
+.ps{font-size:13px;color:var(--mute);margin:6px 0}
+.nt{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;min-height:44px}
+.nt p{margin:4px 0 0;white-space:pre-wrap;font-size:15px;overflow-wrap:anywhere}.nd{font-size:13px;color:var(--mute);margin-left:8px}
+</style>
+<section class="tab" id="t-notes">
+ <header class="hero"><div class="wrap"><div class="hrow"><h1 data-t="notes">Заметки о местах</h1><button class="pri" id="nNew" data-t="add_note">+ Заметка</button></div></div></header>
+ <div class="wrap"><div class="sec" id="nList"></div></div>
+</section>
+
+<style>
+.cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding-top:16px;padding-bottom:16px}
+@media(max-width:760px){.cgrid{grid-template-columns:minmax(0,1fr)}}
+.cp{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px}.cp.win{border-color:var(--acc)}
+.cph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.cp .fg input,.cp .wh{background:var(--bg)}
+.cres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.cres div{background:var(--bg);border-radius:10px;padding:8px 10px;display:grid}.cres span{font-size:13px;color:var(--mute)}.cres b{font-size:18px}
+.wide{width:100%}
+.cr{margin-top:10px}.ct{display:flex;gap:8px;align-items:baseline;font-size:15px;flex-wrap:wrap}.ct .n{margin-left:auto;font-weight:700;font-size:18px}
+.pbar2{height:12px;border-radius:3px;background:rgba(127,127,127,.2);overflow:hidden;margin-top:4px}.pbar2 i{display:block;height:100%;background:currentColor}
+.verd{font-weight:800;font-size:20px;margin:12px 0 0}
+</style>
+<section class="tab" id="t-calc">
+ <header class="hero"><div class="wrap"><h1 data-t="calc">Где больше получу</h1><div id="cmp"></div></div></header>
+ <div class="wrap cgrid" id="cgrid"></div>
+</section>
+
+<style>
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:calc(var(--ib,0px) + env(safe-area-inset-bottom))}
+#nav a{display:grid;justify-items:center;gap:2px;padding:6px 2px 7px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600;min-height:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nav a[aria-current=page]{color:var(--ink)}
+#nav svg{width:46px;height:28px;padding:3px 12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;border-radius:12px}
+#nav a[aria-current=page] svg{background:var(--tint);color:var(--acc)}
+@media(min-width:900px){#nav{max-width:640px;margin:0 auto 12px;border:1px solid var(--line);border-radius:16px}}
+@media(max-width:360px){#nav a{font-size:12px}}
+#toast{position:fixed;left:50%;bottom:calc(86px + var(--ib,0px) + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:calc(100% - 32px);text-align:center}#toast.on{opacity:1}
+</style>
+<nav id="nav">
+ <a href="#week" data-t-nav="week"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="3" y="4" width="16" height="15" rx="2"/><path d="M3 9h16M8 2v4M14 2v4"/></svg><span data-t="nav_week"></span></a>
+ <a href="#earn" data-t-nav="earn"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M14 7.5a4 4 0 1 0 0 7M6.5 10h6M6.5 12.5h6"/></svg><span data-t="nav_earn"></span></a>
+ <a href="#stats" data-t-nav="stats"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M4 19V11M9 19V5M14 19v-6M19 19V8"/></svg><span data-t="nav_stats"></span></a>
+ <a href="#notes" data-t-nav="notes"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 3l2.4 5 5.4.6-4 3.7 1.1 5.4L11 15l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg><span data-t="nav_notes"></span></a>
+ <a href="#calc" data-t-nav="calc"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="4" y="2.5" width="14" height="17" rx="2"/><path d="M7.5 6.5h7M8 11h0M11 11h0M14 11h0M8 15h0M11 15h0M14 15h0"/></svg><span data-t="nav_calc"></span></a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<style>
+.dlg{position:fixed;inset:0;background:var(--shade);display:none;align-items:flex-end;justify-content:center;z-index:9;padding-top:var(--it,0px)}
+.dlg.on{display:flex}
+.sheet{background:var(--bg);color:var(--ink);width:min(560px,100%);max-height:calc(94dvh - var(--it,0px));overflow:auto;overscroll-behavior:contain;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + var(--ib,0px) + env(safe-area-inset-bottom))}
+@media(min-width:700px){.dlg{align-items:center}.sheet{border-radius:18px}}
+.sheet h3{margin:0 0 12px;font-size:22px}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fg label,.sheet>label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.fg .full{grid-column:1/-1}
+.fg input,.sheet input,.sheet textarea{min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);width:100%;color:var(--ink)}
+.sheet input:focus,.sheet textarea:focus,.fg input:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px var(--tint)}
+.sheet textarea{padding:10px;resize:vertical;font-size:16px;line-height:1.45}
+.fpaid{grid-column:1/-1;display:flex!important;gap:10px;align-items:center;font-size:16px!important;color:var(--ink)!important;min-height:44px}
+.fpaid input{width:24px!important;height:24px;min-height:0!important;padding:0!important;accent-color:var(--green);flex:none}
+.fb{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.fb .pri{flex:1 1 8em}
+.danger{color:#c0392b}
+#prev{margin:14px 0 0;background:var(--field);color:var(--fink);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:18px;flex-wrap:wrap}
+#dupRow{display:none;gap:8px;margin-top:10px;align-items:end}#dupRow.on{display:flex}#dupRow label{flex:1}
+.tp{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pk{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.wh{position:relative;display:flex;align-items:center;justify-content:center;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:12px;height:134px;overflow:hidden}
+.wh::before{content:"";position:absolute;left:6px;right:6px;top:44px;height:44px;border-radius:8px;background:var(--tint);pointer-events:none}
+.wh b{position:relative;font-size:22px;color:var(--ink)}
+.col{position:relative;height:132px;width:3.4em;overflow:hidden;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent);mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent);border-radius:8px}
+.col .in{will-change:transform}
+.col .it{height:44px;line-height:44px;text-align:center;font:600 24px var(--num);color:var(--ink)}
+.qsw{position:relative}
+.qs{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:20;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.2);overflow:hidden}
+.qs button{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:8px 12px;min-height:44px;color:var(--ink)}
+.qs button:last-child{border-bottom:0}.qs small{flex-basis:100%;color:var(--mute);font-size:13px}
+.stw{display:flex;gap:2px;margin:12px 0}
+.stw button{font-size:32px;width:50px;min-height:50px;border:0;background:none;color:var(--line);padding:0;line-height:1}.stw button.on{color:var(--gold)}
+</style>
+
+<div id="dlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="fT">
+ <form id="frm" class="sheet" autocomplete="off">
+  <h3 id="fT"></h3>
+  <div class="fg">
+   <label class="full"><span data-t="date"></span><input type="date" id="fDate" required></label>
+   <label class="qsw"><span data-t="where"></span><input id="fPlace" data-qs="place" data-tp="ph_place"></label>
+   <label class="qsw"><span data-t="dept"></span><input id="fDept" data-qs="dept" data-tp="ph_dept"></label>
+   <label class="full qsw"><span data-t="addr"></span><input id="fAddr" data-qs="addr" data-tp="ph_addr"></label>
+   <div class="tp">
+    <div class="pk"><span data-t="start"></span><div class="wh" data-for="fFrom"></div></div>
+    <div class="pk"><span data-t="end"></span><div class="wh" data-for="fTo"></div></div>
+    <input type="hidden" id="fFrom"><input type="hidden" id="fTo">
+   </div>
+   <label><span data-t="brk"></span><input type="number" id="fBrk" min="0" step="5" inputmode="numeric" placeholder="0"></label>
+   <label><span data-t="rate"></span><input type="number" id="fRate" min="0" step="0.01" inputmode="decimal"></label>
+   <label class="full"><span data-t="sh_note"></span><input id="fNote"></label>
+   <label class="fpaid"><input type="checkbox" id="fPaid"><span data-t="paid"></span></label>
+   <label class="full" id="fPdW"><span data-t="paid_on"></span><input type="date" id="fPd"></label>
+  </div>
+  <div id="prev"><span class="n" id="pH">0</span><span class="n" id="pS">0 €</span></div>
+  <div class="fb">
+   <button type="submit" class="pri" data-t="save"></button>
+   <button type="button" id="fDup" data-t="copy"></button>
+   <button type="button" id="fDel" class="danger" data-t="del"></button>
+   <button type="button" data-close data-t="cancel"></button>
+  </div>
+  <div id="dupRow"><label><span data-t="copy_to"></span><input type="date" id="fDupD"></label><button type="button" class="pri" id="fDupOk" data-t="create"></button></div>
+ </form>
+</div>
+
+<div id="pdlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="pT">
+ <div class="sheet" style="width:min(420px,100%)">
+  <h3 id="pT"></h3>
+  <label><span data-t="paid_on"></span><input type="date" id="pDate"></label>
+  <div class="fb"><button type="button" class="pri" id="pOk" data-t="save"></button><button type="button" id="pUn" class="danger" data-t="unpaid"></button><button type="button" data-close data-t="cancel"></button></div>
+ </div>
+</div>
+
+<div id="ndlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="nT">
+ <form id="nfrm" class="sheet" autocomplete="off">
+  <h3 id="nT"></h3>
+  <label class="qsw"><span data-t="place"></span><input id="nPlace" data-qs="place" data-tp="ph_place" required></label>
+  <div class="stw" id="nStars" role="radiogroup"></div>
+  <label><span data-t="review"></span><textarea id="nText" rows="5" data-tp="ph_review"></textarea></label>
+  <div class="fb"><button type="submit" class="pri" data-t="save"></button><button type="button" id="nDel" class="danger" data-t="del"></button><button type="button" data-close data-t="cancel"></button></div>
+ </form>
+</div>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

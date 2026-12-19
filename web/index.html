@@ -312,6 +312,9 @@ html.vt-b::view-transition-new(pane){animation:.46s cubic-bezier(.2,.9,.12,1) bo
   <h2 style="margin:4px 4px 10px" data-t="presets"></h2>
   <div id="taxPresets"></div>
   <div id="taxMine"></div>
+  <h2 style="margin:18px 4px 4px" data-t="place_tax_h"></h2>
+  <p class="fine" style="margin:0 4px 10px" data-t="place_tax_p"></p>
+  <div class="box" id="taxPlaces"></div>
   <h2 style="margin:18px 4px 10px" data-t="params"></h2>
   <div class="box">
    <label class="fl"><span data-t="t_name"></span><input id="tx_name"></label>
@@ -460,6 +463,9 @@ html.vt-b::view-transition-new(pane){animation:.46s cubic-bezier(.2,.9,.12,1) bo
 #pad svg{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 #lockForgot{background:none;color:var(--mute);font-size:14px}
 .stp .ln.fut{opacity:.55}.stp.back .sh2 .n{color:var(--green)}.stp.owe .sh2 .n{color:var(--red)}
+.grp{display:flex;justify-content:space-between;gap:10px;margin:16px 4px 8px;font-size:16px}.grp .n{color:var(--mute)}.mini{min-height:30px;padding:0 12px;font-size:13px;border-radius:10px}.stp.slip{border-style:dashed}
+#taxPlaces .pt{padding:6px 0 4px}#taxPlaces .pt+.pt{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}#taxPlaces .pt>b{display:block;margin:0 0 6px}
+#taxPlaces .g2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 </style>
 
 <div id="dlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="fT">

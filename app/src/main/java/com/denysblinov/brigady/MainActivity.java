@@ -1,13 +1,21 @@
 package com.denysblinov.brigady;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Base64;
 import android.util.AtomicFile;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,6 +26,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.LinearLayout;
@@ -27,6 +36,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -44,18 +54,18 @@ import java.nio.charset.StandardCharsets;
 /**
  * Single screen of the app: a WebView that shows the bundled web interface (assets = ../web).
  * The interface keeps all data in one JSON file in the app's private storage, through {@link Bridge}.
- * The app has no internet permission: nothing leaves the phone unless the user exports a backup.
+ * The app has no internet permission: nothing leaves the phone unless the user exports a backup or a PDF.
  */
 public class MainActivity extends ComponentActivity {
 
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + HOST + "/assets/index.html";
 
-    // Colours of the areas behind the status bar (matches the page header) and the navigation bar.
-    private static final int TOP_LIGHT = 0xFFDCE9FF;
-    private static final int TOP_DARK = 0xFF0F1B30;
-    private static final int BG_LIGHT = 0xFFFFFFFF;
-    private static final int BG_DARK = 0xFF0B0B0D;
+    // Colours of the areas behind the status bar and the navigation bar (the page background).
+    private static final int TOP_LIGHT = 0xFFEEF1F7;
+    private static final int TOP_DARK = 0xFF000000;
+    private static final int BG_LIGHT = 0xFFEEF1F7;
+    private static final int BG_DARK = 0xFF000000;
 
     private WebView web;
     private LinearLayout root;
@@ -70,6 +80,13 @@ public class MainActivity extends ComponentActivity {
     private ValueCallback<Uri[]> fileCallback;
     private ActivityResultLauncher<String> createDocument;
     private ActivityResultLauncher<String[]> openDocument;
+    private ActivityResultLauncher<String> createPdf;
+    private ActivityResultLauncher<String> askNotifications;
+    private byte[] pendingPdf;
+
+    /** Set while a system screen we opened (file picker, share sheet, permission) is in front, so the passcode doesn't lock. */
+    private boolean ownScreen;
+    private long pausedAt;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -80,6 +97,14 @@ public class MainActivity extends ComponentActivity {
         dataFile = new AtomicFile(new File(getFilesDir(), "data.json"));
         darkBars = systemIsDark();
 
+        Notifier.ensureChannel(this);
+        createPdf = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/pdf"), this::writePdf);
+        askNotifications = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    getSharedPreferences("notifications_state", MODE_PRIVATE).edit().putBoolean("asked", true).apply();
+                    notifyPage("notif", granted);
+                });
         createDocument = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("application/json"), this::writeExport);
         openDocument = registerForActivityResult(
@@ -162,7 +187,7 @@ public class MainActivity extends ComponentActivity {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
                 try {
-                    openDocument.launch(new String[]{"application/json", "text/plain", "application/octet-stream"});
+                    launchOwn(() -> openDocument.launch(new String[]{"application/json", "text/plain", "application/octet-stream"}));
                 } catch (ActivityNotFoundException e) {
                     fileCallback = null;
                     return false;
@@ -205,13 +230,34 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (web != null) web.onResume();
+        if (web == null) return;
+        web.onResume();
+        long away = ownScreen || pausedAt == 0 ? 0 : SystemClock.elapsedRealtime() - pausedAt;
+        ownScreen = false;
+        pausedAt = 0;
+        web.evaluateJavascript("window.appResumed&&window.appResumed(" + away + ")", null);
     }
 
     @Override
     protected void onPause() {
-        if (web != null) web.onPause();
+        if (web != null) {
+            if (!ownScreen) {
+                pausedAt = SystemClock.elapsedRealtime();
+                web.evaluateJavascript("window.appPaused&&window.appPaused()", null);
+            }
+            web.onPause();
+        }
         super.onPause();
+    }
+
+    private void launchOwn(Runnable r) {
+        ownScreen = true;
+        try {
+            r.run();
+        } catch (ActivityNotFoundException e) {
+            ownScreen = false;
+            throw e;
+        }
     }
 
     @Override
@@ -323,6 +369,107 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
+    private void writePdf(Uri uri) {
+        byte[] content = pendingPdf;
+        pendingPdf = null;
+        if (uri == null) return;
+        if (content == null) {
+            notifyPage("saved", false);
+            return;
+        }
+        try (OutputStream os = getContentResolver().openOutputStream(uri, "w")) {
+            if (os == null) throw new IOException("No output stream");
+            os.write(content);
+            notifyPage("saved", true);
+        } catch (Exception e) {
+            notifyPage("saved", false);
+        }
+    }
+
+    private void share(String name, String mime, byte[] bytes) {
+        try {
+            File dir = new File(getCacheDir(), "share");
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("No share folder");
+            File f = new File(dir, new File(name).getName());
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(bytes);
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+            Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType(mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            launchOwn(() -> startActivity(Intent.createChooser(send, null)));
+        } catch (Exception e) {
+            notifyPage("saved", false);
+        }
+    }
+
+    private String notifState() {
+        if (Notifier.allowed(this)) return "granted";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            boolean asked = getSharedPreferences("notifications_state", MODE_PRIVATE).getBoolean("asked", false);
+            if (!asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) return "ask";
+        }
+        return "denied";
+    }
+
+    private void openNotificationSettings() {
+        Intent i;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        } else {
+            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+        }
+        try {
+            launchOwn(() -> startActivity(i));
+        } catch (ActivityNotFoundException ignored) {
+            // Settings screen not available on this phone.
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean biometricAvailable() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+        BiometricManager bm = getSystemService(BiometricManager.class);
+        if (bm == null) return false;
+        int r = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                : bm.canAuthenticate();
+        return r == BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private void biometricAuth(String title, String cancel) {
+        if (!biometricAvailable()) return;
+        BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+                .setTitle(title)
+                .setNegativeButton(cancel, getMainExecutor(), (d, w) -> { })
+                .build();
+        prompt.authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+            @Override
+            public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                notifyPage("bio", true);
+            }
+        });
+    }
+
+    private void wipe() {
+        Notifier.clear(this);
+        PinStore.clear(this);
+        //noinspection ResultOfMethodCallIgnored
+        new File(getFilesDir(), "data.prev.json").delete();
+        synchronized (this) {
+            dataFile.delete();
+            previousCopyMade = false;
+        }
+        runOnUiThread(() -> WebStorage.getInstance().deleteAllData());
+    }
+
     /** Methods the page calls as window.AndroidBridge.*. They run on a background thread. */
     final class Bridge {
         @JavascriptInterface
@@ -340,7 +487,7 @@ public class MainActivity extends ComponentActivity {
             runOnUiThread(() -> {
                 pendingExport = content;
                 try {
-                    createDocument.launch(name);
+                    launchOwn(() -> createDocument.launch(name));
                 } catch (ActivityNotFoundException e) {
                     pendingExport = null;
                     notifyPage("exported", false);
@@ -359,6 +506,135 @@ public class MainActivity extends ComponentActivity {
         @JavascriptInterface
         public void ready() {
             // Reserved: the page calls this when it has finished drawing.
+        }
+
+        // ---- PDF ----
+
+        @JavascriptInterface
+        public void saveFile(String name, String mime, String base64) {
+            byte[] bytes = decode(base64);
+            runOnUiThread(() -> {
+                if (bytes == null) {
+                    notifyPage("saved", false);
+                    return;
+                }
+                pendingPdf = bytes;
+                try {
+                    launchOwn(() -> createPdf.launch(name));
+                } catch (ActivityNotFoundException e) {
+                    pendingPdf = null;
+                    notifyPage("saved", false);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareFile(String name, String mime, String base64) {
+            byte[] bytes = decode(base64);
+            runOnUiThread(() -> {
+                if (bytes == null) notifyPage("saved", false);
+                else share(name, mime, bytes);
+            });
+        }
+
+        private byte[] decode(String base64) {
+            try {
+                return Base64.decode(base64, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+
+        // ---- reminders ----
+
+        @JavascriptInterface
+        public void scheduleNotifications(String json) {
+            Notifier.store(MainActivity.this, json);
+        }
+
+        @JavascriptInterface
+        public String notifState() {
+            return MainActivity.this.notifState();
+        }
+
+        @JavascriptInterface
+        public void requestNotif() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && "ask".equals(MainActivity.this.notifState())) {
+                    try {
+                        launchOwn(() -> askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS));
+                    } catch (ActivityNotFoundException e) {
+                        openNotificationSettings();
+                    }
+                } else if (!Notifier.allowed(MainActivity.this)) {
+                    openNotificationSettings();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openNotifSettings() {
+            runOnUiThread(MainActivity.this::openNotificationSettings);
+        }
+
+        @JavascriptInterface
+        public boolean canExact() {
+            return Notifier.canExact(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void openExactSettings() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName()));
+                    launchOwn(() -> startActivity(i));
+                } catch (ActivityNotFoundException ignored) {
+                    // Not offered on this phone.
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void testNotif(String title, String text) {
+            Notifier.show(MainActivity.this, "test", title, text);
+        }
+
+        // ---- passcode ----
+
+        @JavascriptInterface
+        public boolean hasPin() {
+            return PinStore.has(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void pinSet(String pin) {
+            PinStore.set(MainActivity.this, pin);
+        }
+
+        @JavascriptInterface
+        public boolean pinCheck(String pin) {
+            return PinStore.check(MainActivity.this, pin);
+        }
+
+        @JavascriptInterface
+        public void pinClear() {
+            PinStore.clear(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean bioAvailable() {
+            return biometricAvailable();
+        }
+
+        @JavascriptInterface
+        public void bioAuth(String title, String cancel) {
+            runOnUiThread(() -> biometricAuth(title, cancel));
+        }
+
+        @JavascriptInterface
+        public void wipeAll() {
+            wipe();
         }
     }
 }

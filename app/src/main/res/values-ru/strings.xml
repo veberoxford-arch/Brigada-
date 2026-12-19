@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Мои бригады</string>
+    <string name="notif_channel">Напоминания</string>
+    <string name="notif_channel_desc">Напоминания о сменах и о том, чтобы записать смены</string>
 </resources>

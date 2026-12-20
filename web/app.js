@@ -19,7 +19,7 @@ const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const safeId = s => String(s).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || nid();
 const cap = s => s ? s.charAt(0).toLocaleUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
-const VERSION = '2.2.1';
+const VERSION = '2.3.0';
 
 /* ---------- tax presets (2026) ---------- */
 const TAXP = {
@@ -105,7 +105,7 @@ function applyI18n() {
 }
 
 /* ---------- state ---------- */
-const DEF = { lang: 'auto', theme: 'auto', tax: null, myTax: [], placeTax: {}, placeContract: {}, notif: { offs: ['1h', '1d'], week: true, days: [0, 3], time: '19:00' }, lock: { bio: false, delay: 60000 } };
+const DEF = { lang: 'auto', theme: 'auto', tax: null, myTax: [], placeTax: {}, placeContract: {}, pay: {}, notif: { offs: ['1h', '1d'], week: true, days: [0, 3], time: '19:00' }, lock: { bio: false, delay: 60000 } };
 const LS = 'brigady-v1', LC = 'brigady-calc';
 const S = { shifts: {}, months: {}, notes: {}, payroll: {}, set: clone(DEF) };
 function normSet(s) {
@@ -125,13 +125,14 @@ function normSet(s) {
   if (!Array.isArray(o.myTax)) o.myTax = [];
   if (!o.placeTax || typeof o.placeTax !== 'object') o.placeTax = {};
   if (!o.placeContract || typeof o.placeContract !== 'object') o.placeContract = {};
+  if (!o.pay || typeof o.pay !== 'object') o.pay = {};
   o.notif = { ...DEF.notif, ...(o.notif || {}) }; o.lock = { ...DEF.lock, ...(o.lock || {}) };
   ['rate', 'socFree', 'socRate', 'exempt', 'nczd', 'ncLimit', 'taxRate'].forEach(k => delete o[k]);
   return o;
 }
 function readStore() { try { const raw = NB ? NB.load() : localStorage.getItem(LS); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 { const d = readStore(); if (d) { S.shifts = d.shifts || {}; S.months = d.months || {}; S.notes = d.notes || {}; S.payroll = d.payroll || {}; S.set = normSet(d.set); } else S.set = normSet(null); }
-function cache() { const j = JSON.stringify(S); try { if (NB) NB.save(j); else localStorage.setItem(LS, j); } catch (e) { } scheduleSoon(); }
+function cache() { EC = {}; const j = JSON.stringify(S); try { if (NB) NB.save(j); else localStorage.setItem(LS, j); } catch (e) { } scheduleSoon(); }
 let wk = monday(new Date()), sm = today().slice(0, 7), aD = today(), aMode = 'm', aFrom = '', aTo = '', tab = 'week';
 let edit = null, pid = null, nEdit = null, nStar = 0;
 
@@ -180,16 +181,69 @@ const lastAt = p => Object.values(S.shifts).filter(s => key(s.place) === key(p))
 /* Each workplace (or contract) is its own employer. Within a month its shifts are taken in date order and each shift
    carries the deductions that its own earnings add, so the first shifts use the tax-free part (e.g. the first 200 €). */
 const employerOf = place => contractOf(place) ? 'c:' + contractOf(place) : 'p:' + key(place);
-function shiftNets(ym) {
-  const out = {}, c = calc(ym);
-  c.groups.forEach(({ P, c: k }) => {
+/* ---------- one engine for shifts, payouts and months ----------
+   Each employer (workplace, or contract number) and month is computed on its own. Its shifts are taken in date order;
+   every shift carries what its earnings add to the month's contributions and tax (cumulative difference), so the
+   first shifts use the tax-free part. Shift nets add up exactly to the month, and payouts are sums of shifts. */
+let EC = {};
+function engMonth(c) {
+  const byId = {}, emps = [];
+  c.groups.forEach(({ emp, ref, P, names, c: k }) => {
     const l = k.list.slice().sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from) || String(a.id).localeCompare(String(b.id)));
-    let cum = 0, prevDed = 0;
-    l.forEach(s => { const g = gross(s); cum += g; const x = calcList([], P, cum), ded = r2(x.soc + x.hea + x.tax); out[s.id] = r2(g - (ded - prevDed)); prevDed = ded; });
+    let cum = 0, pg = 0, ps = 0, ph = 0, pt = 0; const recs = [];
+    l.forEach(s => {
+      cum += gross(s); const x = calcList([], P, cum), g2 = r2(cum);
+      const r = { s, emp, ref, P, wh: x.wh, g: r2(g2 - pg), soc: r2(x.soc - ps), hea: r2(x.hea - ph), tax: r2(x.tax - pt) };
+      r.net = r2(r.g - r.soc - r.hea - r.tax); pg = g2; ps = x.soc; ph = x.hea; pt = x.tax;
+      byId[s.id] = r; recs.push(r);
+    });
+    emps.push({ emp, ref, P, names, c: k, recs });
   });
-  return out;
+  return { c, byId, emps };
 }
-const netOfShift = () => { const K = {}; return s => { const ym = s.date.slice(0, 7); if (!K[ym]) K[ym] = shiftNets(ym); return K[ym][s.id] ?? gross(s); }; };
+function eng(ym) { return EC[ym] || (EC[ym] = engMonth(calc(ym))); }
+/* Pay schedule per employer. week: work Mon–Sun, paid on weekday `dow` (1 = Mon) `lag` weeks later.
+   2week / custom: periods of 14 / `n` days from `anchor`, paid `days` after the period ends.
+   2month: 1–15 and 16–end, paid `days` after. month: paid on day `dom` of the next month. */
+const FREQS = ['week', '2week', '2month', 'month', 'custom'];
+const PAYDEF = { freq: 'month', dow: 3, lag: 1, dom: 15, days: 10, anchor: '2026-01-05', n: 14 };
+const payOf = emp => ({ ...PAYDEF, ...((S.set.pay || {})[emp] || {}) });
+const dayDiff = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
+function periodOf(emp, d) {
+  const o = payOf(emp), y = +d.slice(0, 4), m = +d.slice(5, 7), dd = +d.slice(8, 10);
+  if (o.freq === 'week') { const a = ds(monday(pd(d))); return { a, b: addDays(a, 6), pay: addDays(a, 7 * (+o.lag || 0) + Math.min(7, Math.max(1, +o.dow || 3)) - 1) }; }
+  if (o.freq === '2week' || o.freq === 'custom') {
+    const n = o.freq === '2week' ? 14 : Math.max(1, Math.round(+o.n || 14)), k = Math.floor(dayDiff(o.anchor || PAYDEF.anchor, d) / n), a = addDays(o.anchor || PAYDEF.anchor, k * n), b = addDays(a, n - 1);
+    return { a, b, pay: addDays(b, Math.max(0, Math.round(+o.days || 0))) };
+  }
+  if (o.freq === '2month') { const a = ds(new Date(y, m - 1, dd <= 15 ? 1 : 16)), b = dd <= 15 ? ds(new Date(y, m - 1, 15)) : ds(new Date(y, m, 0)); return { a, b, pay: addDays(b, Math.max(0, Math.round(+o.days || 0))) }; }
+  const last = new Date(y, m + 1, 0).getDate();
+  return { a: ds(new Date(y, m - 1, 1)), b: ds(new Date(y, m, 0)), pay: ds(new Date(y, m, Math.min(last, Math.max(1, Math.round(+o.dom || 15))))) };
+}
+const sumRecs = l => { const o = { g: 0, soc: 0, hea: 0, tax: 0, net: 0, h: 0, n: l.length, paidNet: 0, paidDed: 0 }; l.forEach(r => { o.g += r.g; o.soc += r.soc; o.hea += r.hea; o.tax += r.tax; o.net += r.net; o.h += hrs(r.s); if (r.s.paid) { o.paidNet += r.net; o.paidDed += r.soc + r.hea + r.tax; } }); ['g', 'soc', 'hea', 'tax', 'net', 'paidNet', 'paidDed'].forEach(k => o[k] = r2(o[k])); return o; };
+/* Shift records between two dates, grouped into payouts (employer + pay period). */
+function recsBetween(a, b) { const out = []; let ym = a.slice(0, 7); while (ym <= b.slice(0, 7)) { eng(ym).emps.forEach(e => e.recs.forEach(r => { if (r.s.date >= a && r.s.date <= b) out.push(r); })); ym = shiftYm(ym, 1); } return out; }
+function payoutsOf(recs) {
+  const G = {};
+  recs.forEach(r => { const p = periodOf(r.emp, r.s.date), k = r.emp + '|' + p.a; (G[k] = G[k] || { emp: r.emp, ref: r.ref, P: r.P, ...p, recs: [] }).recs.push(r); });
+  return Object.values(G).map(x => ({ ...x, names: [...new Set(x.recs.map(r => (r.s.place || t('no_name')).trim()))], t: sumRecs(x.recs), wh: x.recs.some(r => r.wh), paid: x.recs.every(r => r.s.paid) })).sort((a, b) => a.pay.localeCompare(b.pay) || a.emp.localeCompare(b.emp));
+}
+/* What is withheld, in words: by the contract's own rates, only for the parts that actually apply. */
+function dedLabel(P, x, wh) {
+  const L = [];
+  if (x.soc > 0) L.push(t('ded_soc', pct(P.soc.pct)));
+  if (x.hea > 0) L.push(t('ded_hea', pct(P.hea.pct)));
+  if (x.tax > 0) L.push(t('ded_tax', pct(wh ? P.tax.wpct : P.tax.pct)));
+  return L.length ? L.join(' + ') : t('ded_none');
+}
+function dedAmounts(x) { const L = []; if (x.soc > 0) L.push(t('leg_soc') + ' ' + neg(x.soc)); if (x.hea > 0) L.push(t('leg_hea') + ' ' + neg(x.hea)); if (x.tax > 0) L.push(t('leg_tax') + ' ' + neg(x.tax)); return L.join(' · '); }
+function nextPayout() {
+  const td = today(), l = payoutsOf(recsBetween(addDays(td, -70), addDays(td, 70))).filter(p => !p.paid && p.pay >= td); if (!l.length) return null;
+  const same = l.filter(p => p.pay === l[0].pay);
+  return { pay: l[0].pay, names: [...new Set(same.flatMap(p => p.names))], t: { net: r2(same.reduce((a, p) => a + p.t.net, 0)), paidNet: r2(same.reduce((a, p) => a + p.t.paidNet, 0)) } };
+}
+const recOf = s => eng(s.date.slice(0, 7)).byId[s.id];
+const netOfShift = () => s => (recOf(s) || { net: gross(s) }).net;
 let tt; function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2400); }
 function roll(el, v, fmt) {
   const from = el._v == null ? v : el._v; el._v = v; cancelAnimationFrame(el._r);
@@ -202,16 +256,34 @@ function knob(seg) { const b = seg.querySelector('[aria-pressed=true]'), k = seg
 
 /* ---------- week ---------- */
 function renderHeads() { document.querySelectorAll('.mName:not(#aLabel)').forEach(e => e.textContent = monName(sm)); }
+function payoutHtml(p, part) {
+  const x = part || p.t, P = p.P, lbl = dedLabel(P, x, p.wh), amt = dedAmounts(x);
+  const per = p.a === p.b ? fdm(p.a) : fdm(p.a) + '–' + fdm(p.b);
+  return `<div class="po"><div class="r1"><b>${esc(p.names.join(', '))}</b><span class="n">${eur(x.net)}</span></div>`
+    + `<div class="r2">${esc(t('po_line', eur(x.g), hf(x.h), cnt(x.n, 'shift')))}</div>`
+    + `<div class="lb${x.soc + x.hea + x.tax > 0 ? '' : ' ok'}">${esc(lbl)}</div>${amt ? `<div class="r2 n">${esc(amt)}</div>` : ''}`
+    + `<div class="r3"><span>${esc(part ? t('po_part', per, wdShort(wdOf(p.pay)) + ' ' + fdm(p.pay)) : t('po_when', per, wdShort(wdOf(p.pay)) + ' ' + fdm(p.pay)))}</span>`
+    + (p.paid ? `<span class="done">${esc(t('po_done'))}</span>` : `<button class="gotb" data-got="${esc(p.emp + '|' + p.a)}">${esc(t('po_got'))}</button>`) + `</div></div>`;
+}
 function renderWeekHero() {
-  const c = calc(sm), nf = netOfShift(), up = c.list.filter(x => !x.paid).length, pn = r2(c.list.filter(x => x.paid).reduce((a, x) => a + nf(x), 0)), sh = c.g ? c.list.filter(x => x.paid).reduce((a, x) => a + gross(x), 0) / c.g : 0;
-  roll($('wNet'), c.net, eur);
-  $('wSub').textContent = hf(c.h) + ' · ' + cnt(c.list.length, 'shift') + (c.list.length ? ' · ' + (up ? t('unpaid_n', up) : t('all_paid')) : '');
-  $('wLeg').innerHTML = `<span class="g">${esc(t('paid_approx', eur(pn)))}</span><span>${esc(t('wait_approx', eur(c.net - pn)))}</span>`;
-  $('wBar').style.width = sh * 100 + '%';
+  const a = ds(wk), b = addDays(a, 6), recs = recsBetween(a, b), W = sumRecs(recs);
+  $('wkLbl').textContent = t('wk_h', fdm(a) + ' – ' + fdm(b));
+  roll($('wNet'), W.net, eur);
+  $('wSub').textContent = recs.length ? t('wk_sub', eur(W.g), neg(r2(W.soc + W.hea + W.tax)), cnt(W.n, 'shift'), hf(W.h)) : t('wk_empty');
+  // the week's shifts, by payout; a payout that covers more than this week shows this week's part
+  const all = payoutsOf(recsBetween(addDays(a, -40), addDays(b, 40)));
+  $('wPays').innerHTML = payoutsOf(recs).map(p => { const full = all.find(q => q.emp === p.emp && q.a === p.a); const whole = full && full.recs.length === p.recs.length; return payoutHtml(whole ? full : { ...full, P: p.P }, whole ? null : p.t); }).join('');
+  const np = nextPayout();
+  $('wNext').innerHTML = np ? `${esc(t('next_pay', wdShort(wdOf(np.pay)) + ' ' + fdm(np.pay)))} <b>${eur(r2(np.t.net - np.t.paidNet))}</b> · ${esc(np.names.join(', '))}` : esc(t('no_next'));
+  // month card
+  const M = sumRecs(eng(sm).emps.flatMap(e => e.recs)), ded = r2(M.soc + M.hea + M.tax);
+  $('mGrid').innerHTML = [[t('mo_gross'), eur(M.g)], [t('mo_net'), eur(M.net)], [t('mo_paid'), eur(M.paidNet)], [t('mo_left'), eur(r2(M.net - M.paidNet))]].map(([l, v]) => `<div><span>${esc(l)}</span><b>${v}</b></div>`).join('');
+  $('wLeg').innerHTML = `<span>${esc(t('mo_ded', eur(ded)))}</span><span>${esc(t('mo_ded_v', eur(M.paidDed), eur(r2(ded - M.paidDed))))}</span>`;
+  $('wBar').style.width = (M.net > 0 ? M.paidNet / M.net * 100 : 0) + '%';
 }
 function shBtn(s) {
   const paid = !!s.paid;
-  return `<div class="shc"><button class="sh" data-id="${esc(s.id)}"><div class="t1"><span class="pl">${esc(s.place || t('no_name'))}</span>${s.dept ? ` <span class="dp">${esc(s.dept)}</span>` : ''}</div><div class="t2"><span>${esc(s.from)}–${esc(s.to)} · ${hf(hrs(s))}${+s.brk ? ' · −' + esc(s.brk) + '\u00a0' + t('min') : ''}</span><span class="n">${eur(gross(s))}</span></div></button><button class="pi${paid ? ' ok' : ''}" data-pay="${esc(s.id)}" aria-label="${esc(paid ? t('aria_paid_edit') : t('aria_mark_paid'))}">${esc(paid ? t('pill_paid', fdm(s.paidOn)) : t('pill_unpaid'))}</button></div>`;
+  return `<div class="shc"><button class="sh" data-id="${esc(s.id)}"><div class="t1"><span class="pl">${esc(s.place || t('no_name'))}</span>${s.dept ? ` <span class="dp">${esc(s.dept)}</span>` : ''}</div><div class="t2"><span>${esc(s.from)}–${esc(s.to)} · ${hf(hrs(s))}${+s.brk ? ' · −' + esc(s.brk) + '\u00a0' + t('min') : ''}</span><span class="n">${eur((recOf(s) || { net: gross(s) }).net)}</span></div>${(r => r && r.soc + r.hea + r.tax > 0 ? `<div class="t3 n">${esc(t('sh_ded', eur(r.g), neg(r2(r.soc + r.hea + r.tax)), dedLabel(r.P, r, r.wh)))}</div>` : '')(recOf(s))}</button><button class="pi${paid ? ' ok' : ''}" data-pay="${esc(s.id)}" aria-label="${esc(paid ? t('aria_paid_edit') : t('aria_mark_paid'))}">${esc(paid ? t('pill_paid', fdm(s.paidOn)) : t('pill_unpaid'))}</button></div>`;
 }
 function renderWeek() {
   const td = today(), days = []; let h = 0, g = 0;
@@ -272,6 +344,8 @@ function renderEarn() {
   const Pp = v => r2(v * sh), O = v => r2(v - r2(v * sh)), mm = (v, f) => f ? neg(v) : eur(v);
   const rows = [[t('row_gross'), c.g, 0], [t('row_soc'), c.soc, 1]].concat(anyHea ? [[t('row_hea'), c.hea, 1]] : []).concat([[t('row_tax'), c.tax, 1], [t('row_net'), c.net, 0]]);
   renderYearTax();
+  { const recs = eng(sm).emps.flatMap(e => e.recs), mine = payoutsOf(recs), all = payoutsOf(recsBetween(addDays(sm + '-01', -40), addDays(sm + '-28', 45))), M = sumRecs(recs);
+    $('ePays').innerHTML = mine.length ? mine.map(p => { const full = all.find(q => q.emp === p.emp && q.a === p.a), whole = full && full.recs.length === p.recs.length; return payoutHtml(whole ? full : { ...(full || p), P: p.P }, whole ? null : p.t); }).join('') + `<p class="fine">${esc(t('po_sum', eur(M.net)))}</p>` : `<p class="empty">${esc(t('s_no_shifts'))}</p>`; }
   $('eSplit').innerHTML = `<thead><tr><th></th><th>${esc(t('col_paid'))}</th><th>${esc(t('col_owed'))}</th><th>${esc(t('col_total'))}</th></tr></thead><tbody>${rows.map(([l, v, f]) => `<tr><td>${esc(l)}</td><td>${mm(Pp(v), f)}</td><td>${mm(O(v), f)}</td><td>${mm(v, f)}</td></tr>`).join('')}</tbody>`;
 }
 /* Income tax for the year of the chosen month: withheld each month vs. the tax due for the whole year. */
@@ -473,7 +547,7 @@ function renderTop() {
   $('topTitle').textContent = tab === 'week' ? t('app') : t('nav_' + tab);
   $('topAct').innerHTML = tab === 'week' ? `<button class="pri" data-act="addShift" style="min-height:40px">${esc(t('add_shift'))}</button>` : tab === 'notes' ? `<button class="pri" data-act="addNote" style="min-height:40px">${esc(t('add_note'))}</button>` : '';
 }
-function render() { renderHeads(); renderWeekHero(); renderWeek(); renderUp(); renderEarn(); renderPay(); renderStats(); renderNotes(); calcRes(); renderTop(); }
+function render() { EC = {}; renderHeads(); renderWeekHero(); renderWeek(); renderUp(); renderEarn(); renderPay(); renderStats(); renderNotes(); calcRes(); renderTop(); }
 function taxName() { const P = S.set.tax; return PRESET_IDS.includes(P.pid) ? t('p_' + P.pid) : (P.name || t('custom')); }
 
 /* ---------- storage: local file / localStorage, plus Claude db when present ---------- */
@@ -543,7 +617,14 @@ function openForm(id, date, src) {
   openSheet('dlg', src); wheelSet('fFrom'); wheelSet('fTo'); prev(); snap();
 }
 function formVal() { return { date: $('fDate').value, place: $('fPlace').value.trim(), dept: $('fDept').value.trim(), addr: $('fAddr').value.trim(), from: $('fFrom').value, to: $('fTo').value, brk: $('fBrk').value ? +$('fBrk').value : 0, rate: $('fRate').value === '' ? +S.set.tax.rate : +$('fRate').value, note: $('fNote').value.trim(), paid: $('fPaid').checked, paidOn: $('fPaid').checked ? ($('fPd').value || today()) : '' }; }
-function prev() { const v = formVal(); $('pH').textContent = hf(hrs(v)); $('pS').textContent = eur(gross(v)); }
+function prev() {
+  const v = formVal(); $('pH').textContent = hf(hrs(v)); $('pS').textContent = eur(gross(v));
+  if (!v.date) { $('fCalc').innerHTML = ''; return; }
+  const id = edit || '__new', ym = v.date.slice(0, 7), r = engMonth(calc(ym, { ...v, id }, s => s.id !== edit)).byId[id];
+  if (!r) { $('fCalc').innerHTML = ''; return; }
+  const p = periodOf(r.emp, v.date), ln = (a, b) => `<div class="ln"><span>${esc(a)}</span><span class="n">${b}</span></div>`;
+  $('fCalc').innerHTML = `<div class="brk">${ln(t('row_gross'), eur(r.g))}${r.soc ? ln(t('row_soc'), neg(r.soc)) : ''}${r.hea ? ln(t('row_hea'), neg(r.hea)) : ''}${r.tax ? ln(t('row_tax'), neg(r.tax)) : ''}${ln(t('row_net'), '<b>' + eur(r.net) + '</b>')}<div class="st">${esc(dedLabel(r.P, r, r.wh))}</div><div class="fine" style="margin:4px 0 0">${esc(t('sh_calc_p', profName(r.ref), wdShort(wdOf(p.pay)) + ' ' + fdm(p.pay)))}</div></div>`;
+}
 $('fPaid').addEventListener('change', () => { if ($('fPaid').checked && !$('fPd').value) $('fPd').value = today(); pdShow(); });
 $('frm').addEventListener('input', () => { prev(); snap(); });
 $('frm').addEventListener('submit', e => { e.preventDefault(); const v = formVal(); if (!v.date || !v.from || !v.to) return; const id = edit || nid(), o = { ...v, id, ts: Date.now() }; S.shifts[id] = o; wk = monday(pd(v.date)); sm = v.date.slice(0, 7); closeD('dlg'); put('shifts', id, o); });
@@ -588,7 +669,16 @@ function renderPlaceTax() {
   const L2 = Object.entries(pl).sort((a, b) => b[1].d.localeCompare(a[1].d));
   if (!L2.length) { $('taxPlaces').innerHTML = `<p class="mute" style="margin:0 4px">${esc(t('place_tax_none'))}</p>`; return; }
   const opts = [['def', t('prof_def', taxName())]].concat(PRESET_IDS.map(id => [id, t('p_' + id)])).concat(S.set.myTax.map(m => ['my:' + m.id, m.name]));
-  $('taxPlaces').innerHTML = L2.map(([k, v]) => { const cur = refOfPlace(v.name); return `<div class="pt"><b>${esc(v.name)}</b><div class="g2"><label class="fl"><span>${esc(t('place_prof'))}</span><select data-ptax="${esc(k)}">${opts.map(([r, n]) => `<option value="${esc(r)}"${r === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label><label class="fl"><span>${esc(t('place_contract'))}</span><input data-pcon="${esc(k)}" inputmode="numeric" autocomplete="off" value="${esc(contractOf(v.name))}" placeholder="0063549"></label></div></div>`; }).join('');
+  $('taxPlaces').innerHTML = L2.map(([k, v]) => { const cur = refOfPlace(v.name); const po = payOf(employerOf(v.name)), ek = esc(employerOf(v.name)), num = (f, val, mn, mx) => `<input type="number" data-pe="${ek}" data-pf="${f}" min="${mn}" max="${mx}" inputmode="numeric" value="${esc(val)}">`;
+    const sel = (f, list, val) => `<select data-pe="${ek}" data-pf="${f}">${list.map(([v2, n]) => `<option value="${esc(v2)}"${String(v2) === String(val) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    const fl = (lab, inner) => `<label class="fl"><span>${esc(lab)}</span>${inner}</label>`;
+    let extra = '';
+    if (po.freq === 'week') extra = `<div class="g2">${fl(t('f_dow'), sel('dow', [1, 2, 3, 4, 5, 6, 7].map(i => [i, wdShort(i - 1)]), po.dow))}${fl(t('f_lag'), sel('lag', [0, 1, 2, 3].map(i => [i, t('lag_' + i)]), po.lag))}</div>`;
+    else if (po.freq === 'month') extra = fl(t('f_dom'), num('dom', po.dom, 1, 31));
+    else if (po.freq === '2month') extra = fl(t('f_days'), num('days', po.days, 0, 60));
+    else extra = `<div class="g2">${fl(t('f_anchor'), `<input type="date" data-pe="${ek}" data-pf="anchor" value="${esc(po.anchor)}">`)}${po.freq === 'custom' ? fl(t('f_n'), num('n', po.n, 1, 92)) : fl(t('f_days'), num('days', po.days, 0, 60))}</div>${po.freq === 'custom' ? fl(t('f_days'), num('days', po.days, 0, 60)) : ''}`;
+    const payUi = `<div class="g2">${fl(t('pay_freq'), sel('freq', FREQS.map(f => [f, t('f_' + f)]), po.freq))}<div></div></div>${extra}`;
+    return `<div class="pt"><b>${esc(v.name)}</b><div class="g2"><label class="fl"><span>${esc(t('place_prof'))}</span><select data-ptax="${esc(k)}">${opts.map(([r, n]) => `<option value="${esc(r)}"${r === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label><label class="fl"><span>${esc(t('place_contract'))}</span><input data-pcon="${esc(k)}" inputmode="numeric" autocomplete="off" value="${esc(contractOf(v.name))}" placeholder="0063549"></label></div>${payUi}</div>`; }).join('');
 }
 function renderTaxPage() {
   renderPlaceTax();
@@ -619,6 +709,8 @@ $('p-tax').addEventListener('click', e => {
 const TXNUM = { tx_rate: ['rate'], tx_soc_pct: ['soc', 'pct'], tx_soc_thr: ['soc', 'thr'], tx_hea_pct: ['hea', 'pct'], tx_hea_thr: ['hea', 'thr'], tx_tax_pct: ['tax', 'pct'], tx_amt: ['tax', 'amt'], tx_wpct: ['tax', 'wpct'], tx_wlim: ['tax', 'wlim'] };
 Object.entries(TXNUM).forEach(([id, path]) => $(id).addEventListener('input', () => { if ($(id).value === '') return; const P = S.set.tax, v = +$(id).value; if (path.length === 1) P[path[0]] = v; else P[path[0]][path[1]] = v; if (id === 'tx_soc_pct') delete P.soc.parts; taxChanged(id === 'tx_rate'); }));
 $('taxPlaces').addEventListener('change', e => { const sel = e.target.closest('[data-ptax]'); if (!sel) return; const m = { ...(S.set.placeTax || {}) }; if (sel.value === 'def') delete m[sel.dataset.ptax]; else m[sel.dataset.ptax] = sel.value; S.set.placeTax = m; cache(); render(); saveSet(); toast(t('applied', sel.options[sel.selectedIndex].text)); });
+function setPay(e) { const el = e.target.closest('[data-pe]'); if (!el) return false; const emp = el.dataset.pe, f = el.dataset.pf; if (el.type !== 'date' && el.tagName !== 'SELECT' && el.value === '') return true; const m = { ...(S.set.pay || {}) }, o = { ...(m[emp] || {}) }; o[f] = f === 'freq' || f === 'anchor' ? el.value : +el.value; m[emp] = o; S.set.pay = m; cache(); render(); saveSet(); if (f === 'freq') renderPlaceTax(); return true; }
+$('taxPlaces').addEventListener('change', e => { setPay(e); }, true);
 $('taxPlaces').addEventListener('input', e => { const inp = e.target.closest('[data-pcon]'); if (!inp) return; const m = { ...(S.set.placeContract || {}) }, v = inp.value.trim().slice(0, 40); if (v) m[inp.dataset.pcon] = v; else delete m[inp.dataset.pcon]; S.set.placeContract = m; cache(); render(); saveSet(); });
 $('tx_name').addEventListener('input', () => { S.set.tax.name = $('tx_name').value; if (PRESET_IDS.includes(S.set.tax.pid)) S.set.tax.pid = 'custom'; cache(); saveSet(); });
 $('tx_cur').onchange = () => { S.set.tax.cur = $('tx_cur').value; taxChanged(false); };
@@ -809,6 +901,9 @@ async function exportPdf(share) {
 $('xSave').onclick = () => exportPdf(false);
 $('xShare').onclick = () => exportPdf(true);
 window.__makePdf = makePdf;
+/* For the calculation tests in tools/check_calc.py. */
+window.__TAXP = TAXP;
+window.__calcTest = { S, calc, eng: ym => eng(ym), clear: () => { EC = {}; }, recsBetween, payoutsOf, sumRecs, yearTax, periodOf, dedLabel, setLang: () => setLang() };
 
 /* ---------- look page ---------- */
 function renderLook() {
@@ -837,6 +932,11 @@ document.addEventListener('click', e => {
   if (ca) { const X = ca.dataset.cadd, v = calcVal(X); if (!v.date) { toast(t('t_pick_date')); $('c' + X + '_date').focus(); return; }
     const l = lastAt(v.place) || {}, id = nid(), o = { id, date: v.date, place: v.place, addr: l.addr || '', dept: l.dept || '', from: v.from, to: v.to, brk: v.brk, rate: v.rate, note: '', paid: false, paidOn: '', ts: Date.now() };
     S.shifts[id] = o; wk = monday(pd(v.date)); sm = v.date.slice(0, 7); go('week'); put('shifts', id, o); toast(t('t_added')); return; }
+  const wb = tg.closest('[data-wk]'); if (wb) { goWeek(+wb.dataset.wk); return; }
+  const gb = tg.closest('[data-got]');
+  if (gb) { const [emp, a] = gb.dataset.got.split('|'), ops = [], td = today();
+    recsBetween(addDays(a, -1), addDays(a, 400)).filter(r => r.emp === emp && periodOf(emp, r.s.date).a === a && !r.s.paid).forEach(r => { const o = { ...r.s, paid: true, paidOn: td }; S.shifts[o.id] = o; ops.push(['shifts', o.id, o]); });
+    putMany(ops); toast(t('t_paid', fdm(td))); return; }
   const dp = tg.closest('[data-delpay]');
   if (dp) { if (!dp.dataset.sure) { dp.dataset.sure = '1'; dp.textContent = t('del_sure'); return; } const id = dp.dataset.delpay; delete S.payroll[id]; del('payroll', id); return; }
   const na = tg.closest('[data-nadd]'); if (na) { openNote(null, na.dataset.nadd, na); return; }
@@ -912,7 +1012,7 @@ function importData(txt) {
     S.notes[id] = o; ops.push(['notes', id, o]); nn++;
   });
   Object.entries(d.months || {}).forEach(([ym, m]) => { if (!/^\d{4}-\d{2}$/.test(ym) || !m || typeof m !== 'object') return; const o = { amount: m.amount == null || m.amount === '' ? null : +m.amount, paid: !!m.paid }; S.months[ym] = o; ops.push(['months', ym, o]); });
-  if (d.set && typeof d.set === 'object') { const n = normSet(d.set); S.set = { ...S.set, lang: n.lang, theme: n.theme, tax: n.tax, myTax: n.myTax, placeTax: n.placeTax, placeContract: n.placeContract, notif: n.notif, lock: { ...S.set.lock, delay: n.lock.delay } }; ops.push(['settings', 'main', clone(S.set)]); }
+  if (d.set && typeof d.set === 'object') { const n = normSet(d.set); S.set = { ...S.set, lang: n.lang, theme: n.theme, tax: n.tax, myTax: n.myTax, placeTax: n.placeTax, placeContract: n.placeContract, pay: n.pay, notif: n.notif, lock: { ...S.set.lock, delay: n.lock.delay } }; ops.push(['settings', 'main', clone(S.set)]); }
   $('bPaste').value = '';
   applyAll(); putMany(ops);
   toast(t('t_imported', cnt(ns, 'shift'), cnt(nn, 'note')) + (np ? ', ' + cnt(np, 'slip') : ''));

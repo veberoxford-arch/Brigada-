@@ -157,10 +157,16 @@ html.vt-b::view-transition-new(pane){animation:.46s cubic-bezier(.2,.9,.12,1) bo
  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;vertical-align:middle}.dot.ok{background:var(--green)}
  </style>
  <section class="tab" id="t-week"><div class="wrap">
-  <div class="bal glass">
-   <div class="mrow"><span class="lbl" data-t="net_month"></span><div class="mnav"><button data-mn="-1" data-ta="prev_month">‹</button><span class="mName"></span><button data-mn="1" data-ta="next_month">›</button></div></div>
+  <div class="bal glass" id="wkCard">
+   <div class="mrow"><span class="lbl" id="wkLbl"></span><div class="mnav"><button data-wk="-1" data-ta="prev_week">‹</button><button data-wk="1" data-ta="next_week">›</button></div></div>
    <div class="big" id="wNet">0</div>
    <div class="sub n" id="wSub"></div>
+   <div id="wPays"></div>
+   <div class="nextp n" id="wNext"></div>
+  </div>
+  <div class="mcard glass">
+   <div class="mrow"><span class="lbl" data-t="mo_h"></span><div class="mnav"><button data-mn="-1" data-ta="prev_month">‹</button><span class="mName"></span><button data-mn="1" data-ta="next_month">›</button></div></div>
+   <div class="mgrid n" id="mGrid"></div>
    <div class="liq"><i id="wBar"></i></div>
    <div class="leg2 n" id="wLeg"></div>
   </div>
@@ -202,6 +208,7 @@ html.vt-b::view-transition-new(pane){animation:.46s cubic-bezier(.2,.9,.12,1) bo
    <div class="leg n" id="eLeg"></div>
   </div>
   <div class="sec"><h2 data-t="where_money"></h2><div id="eSteps"></div></div>
+  <div class="sec"><h2 data-t="payouts_m"></h2><div id="ePays" style="display:grid;gap:8px"></div></div>
   <div class="sec"><h2 id="eYearT"></h2><div id="eYear"></div></div>
   <div class="sec"><h2 data-t="paid_debt"></h2><div class="card" style="overflow-x:auto"><table class="ht n" id="eSplit"></table></div></div>
   <div class="sec"><h2 data-t="payouts"></h2><div class="card" style="padding:4px 14px"><table class="pt"><tbody id="pay"></tbody></table></div></div>
@@ -469,6 +476,17 @@ html.vt-b::view-transition-new(pane){animation:.46s cubic-bezier(.2,.9,.12,1) bo
 #taxPlaces .g2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 #aKpi div:first-child span{display:none}
 .grp small{display:block;font-size:13px;font-weight:500;color:var(--mute)}
+.mcard{border-radius:26px;padding:14px 16px 12px;margin-top:10px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:10px 0 2px}.mgrid div span{display:block;font-size:12.5px;color:var(--mute);font-weight:600}.mgrid div b{font:700 19px/1.2 var(--num)}
+#wPays{margin-top:12px;display:grid;gap:8px}
+.po{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px}
+.po .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.po .r1 b{font-size:15px}.po .r1 .n{font:700 18px var(--num);white-space:nowrap}
+.po .r2{font-size:13px;color:var(--mute);margin-top:2px}.po .lb{font-size:13px;font-weight:600;margin-top:4px;color:var(--acc)}.po .lb.ok{color:var(--green)}
+.po .r3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
+.po .gotb{min-height:32px;padding:0 12px;font-size:13px;border-radius:10px}.po .done{color:var(--green);font-weight:600}
+.nextp{margin-top:10px;font-size:13.5px;font-weight:600;color:var(--mute)}.nextp b{color:var(--ink)}
+.sh .t3{font-size:12.5px;color:var(--mute);margin-top:2px}
+.brk{margin:10px 0 0;border-top:1px solid var(--line);padding-top:8px}.brk .ln{display:flex;justify-content:space-between;font-size:14px;padding:2px 0}.brk .st{font-size:13px;font-weight:600;color:var(--acc);margin-top:4px}
 </style>
 
 <div id="dlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="fT">
@@ -490,7 +508,7 @@ html.vt-b::view-transition-new(pane){animation:.46s cubic-bezier(.2,.9,.12,1) bo
    <label class="sw fpaid"><span data-t="paid"></span><input type="checkbox" id="fPaid"></label>
    <label class="fl full" id="fPdW"><span data-t="paid_on"></span><input type="date" id="fPd"></label>
   </div>
-  <div id="prev"><span class="n" id="pH">0</span><span class="n" id="pS">0</span></div>
+  <div id="prev"><span class="n" id="pH">0</span><span class="n" id="pS">0</span></div><div id="fCalc"></div>
   <div class="fb">
    <button type="submit" class="pri" data-t="save"></button>
    <button type="button" id="fDup" data-t="copy"></button>

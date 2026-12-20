@@ -29,10 +29,16 @@ balance('2026-12', 'DBPŠ');
 // order is by date, not by the order shifts were entered
 reset(); const b2 = sh('2026-12-20', 'BILLA', '08:00', '18:00', 15), b1 = sh('2026-12-02', 'BILLA', '08:00', '18:00', 15);
 ok(near(rec(b1).net, 150) && near(rec(b2).net, 143), 'counter follows dates, not entry order');
-// 2. every contract has its own counter
-reset();
-const c1 = sh('2026-11-03', 'BILLA', '08:00', '18:00', 15), c2 = sh('2026-11-04', 'TERNO', '08:00', '18:00', 15);
-ok(near(rec(c1).net, 150) && near(rec(c2).net, 150), 'two workplaces: each its own 200 €');
+// 2. one counter per type of contract: BILLA and TERNO on DBPŠ share it, Kaufland on an employment contract has its own
+reset({ kaufland: 'sk_dopc' });
+const c1 = sh('2026-11-03', 'BILLA', '08:00', '18:00', 15), c2 = sh('2026-11-04', 'TERNO', '08:00', '18:00', 15), c3 = sh('2026-11-05', 'Kaufland', '08:00', '13:00', 8.25);
+ok(near(rec(c1).net, 150) && near(rec(c2).net, 143), 'BILLA + TERNO (same type): one counter, 7 % over 200 € on the second shift');
+ok(near(rec(c3).soc, 3.88) && near(rec(c3).hea, 2.06), 'Kaufland (other type): its own counter, 9.4 % + 5 % (' + rec(c3).soc + ', ' + rec(c3).hea + ')');
+balance('2026-11', 'types of contract');
+// a workplace set explicitly to the same preset as the main one still shares the counter
+reset({ terno: 'sk_dbps' });
+const c4 = sh('2026-11-03', 'BILLA', '08:00', '18:00', 15), c4b = sh('2026-11-04', 'TERNO', '08:00', '18:00', 15);
+ok(near(rec(c4b).net, 143), 'main option and the same preset chosen by hand are one type');
 // 3. one contract number on two workplaces shares one counter
 reset({}, { billa: '123', kaufland: '123' });
 const d1 = sh('2026-11-03', 'BILLA', '08:00', '18:00', 15), d2 = sh('2026-11-04', 'Kaufland', '08:00', '18:00', 15);

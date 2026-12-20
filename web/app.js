@@ -19,7 +19,7 @@ const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const safeId = s => String(s).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || nid();
 const cap = s => s ? s.charAt(0).toLocaleUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 
 /* ---------- tax presets (2026) ---------- */
 const TAXP = {
@@ -181,13 +181,16 @@ function freq(k) { const c = {}, nm = {}; Object.values(S.shifts).forEach(s => {
 const lastAt = p => Object.values(S.shifts).filter(s => key(s.place) === key(p)).sort((a, b) => (b.date + b.from).localeCompare(a.date + a.from))[0];
 /* Each workplace (or contract) is its own employer. Within a month its shifts are taken in date order and each shift
    carries the deductions that its own earnings add, so the first shifts use the tax-free part (e.g. the first 200 €). */
-/* A contract is a counter of its own: 'c:<number>' for a contract number, otherwise 'p:<workplace>'.
+/* A contract is a counter of its own: 'c:<number>' for a workplace with a contract number, otherwise the type of
+   contract 't:<tax option>', so all workplaces of one type (e.g. BILLA and TERNO on DBPŠ) share one counter.
    A shift belongs to its workplace's contract unless it was moved to another one (shift.ctr). */
-const employerOf = place => contractOf(place) ? 'c:' + contractOf(place) : 'p:' + key(place);
+const typeKey = ref => (ref === 'def' && PRESET_IDS.includes(S.set.tax.pid) ? S.set.tax.pid : ref);
+const employerOf = place => contractOf(place) ? 'c:' + contractOf(place) : 't:' + typeKey(refOfPlace(place));
 const empOfShift = s => s.ctr || employerOf(s.place);
 function refOfEmp(emp, place) {
   if (emp.startsWith('c:')) { const n = emp.slice(2), r = (S.set.contractTax || {})[n]; if (r && (r === 'def' || TAXP[r] || S.set.myTax.some(x => 'my:' + x.id === r))) return r;
     const pl = Object.keys(S.set.placeContract || {}).find(k => String(S.set.placeContract[k]).trim() === n); if (pl) return refOfPlace(pl); return place ? refOfPlace(place) : 'def'; }
+  if (emp.startsWith('t:')) { const r = emp.slice(2); return r === 'def' || TAXP[r] || S.set.myTax.some(x => 'my:' + x.id === r) ? (r === S.set.tax.pid ? 'def' : r) : 'def'; }
   return refOfPlace(emp.slice(2));
 }
 /* Every contract in use: by workplace, by contract number, and contracts that shifts were moved to. */
@@ -202,6 +205,7 @@ function contractList() {
 function contractLabel(emp, places) {
   const ref = refOfEmp(emp, places && places[0]);
   if (emp.startsWith('c:')) return t('ctr_num', emp.slice(2)) + (places && places.length ? ' · ' + places.join(', ') : '') + ' · ' + profName(ref);
+  if (emp.startsWith('t:')) return profName(ref) + (places && places.length ? ' · ' + places.join(', ') : '');
   const pl = Object.values(S.shifts).find(s => key(s.place) === emp.slice(2));
   return (pl ? pl.place.trim() : emp.slice(2)) + ' · ' + profName(ref);
 }
@@ -593,7 +597,8 @@ function openForm(id, date, src) {
 function fillCtr(cur) {
   const v = cur != null ? cur : $('fCtr').value, place = $('fPlace').value.trim();
   const own = employerOf(place), L = contractList().filter(c => c.emp !== own);
-  $('fCtr').innerHTML = `<option value="">${esc(place ? contractLabel(own, [place]) : t('ctr_auto'))}</option>` + L.map(c => `<option value="${esc(c.emp)}">${esc(c.label)}</option>`).join('') + `<option value="__new">${esc(t('ctr_new'))}</option>`;
+  const ownL = (contractList().find(c => c.emp === own) || {}).label || contractLabel(own, [place]);
+  $('fCtr').innerHTML = `<option value="">${esc(place ? ownL : t('ctr_auto'))}</option>` + L.map(c => `<option value="${esc(c.emp)}">${esc(c.label)}</option>`).join('') + `<option value="__new">${esc(t('ctr_new'))}</option>`;
   $('fCtr').value = [...$('fCtr').options].some(o => o.value === v) ? v : '';
   $('fCtrNew').hidden = true;
 }

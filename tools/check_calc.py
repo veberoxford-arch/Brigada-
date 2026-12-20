@@ -1,6 +1,6 @@
-"""Calculation tests: thresholds, several employers, one contract on two workplaces, weekly payouts,
-paid amounts, a week across two months, tax and the yearly refund. Every case also checks that
-shift nets, payouts and the month total add up to the same amount."""
+"""Calculation tests: net of every shift by its contract's own counter, thresholds, several contracts,
+one contract number on two workplaces, a shift moved to another contract, tax, 2027 limits and the
+yearly refund. Each month also checks that the shift nets add up to the month total."""
 import json, asyncio, os
 from playwright.async_api import async_playwright
 WEB = "file://" + os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "web", "index.html"))
@@ -10,67 +10,56 @@ const T = window.__calcTest, S = T.S, out = [];
 const ok = (c, m) => out.push([!!c, m]);
 const near = (a, b) => Math.abs(a - b) < 0.006;
 let n = 0;
-const sh = (d, place, from, to, rate, paid) => { const id = 't' + (++n); S.shifts[id] = { id, date: d, place, from, to, brk: 0, rate, paid: !!paid, paidOn: paid ? d : '', ts: n }; return id; };
-const reset = (placeTax, contracts, pay) => { S.shifts = {}; S.payroll = {}; n = 0; S.set.tax = { ...JSON.parse(JSON.stringify(window.__TAXP.sk_dbps)), pid: 'sk_dbps' }; S.set.placeTax = placeTax || {}; S.set.placeContract = contracts || {}; S.set.pay = pay || {}; T.clear(); };
-const weekly = { freq: 'week', dow: 3, lag: 1 };
+const sh = (d, place, from, to, rate, extra) => { const id = 't' + (++n); S.shifts[id] = { id, date: d, place, from, to, brk: 0, rate, paid: false, paidOn: '', ts: n, ...(extra || {}) }; return id; };
+const reset = (placeTax, contracts, ctax) => { S.shifts = {}; S.payroll = {}; n = 0; S.set.tax = { ...JSON.parse(JSON.stringify(window.__TAXP.sk_dbps)), pid: 'sk_dbps' }; S.set.placeTax = placeTax || {}; S.set.placeContract = contracts || {}; S.set.contractTax = ctax || {}; T.clear(); };
+const rec = id => { T.clear(); const s = S.shifts[id]; return T.eng(s.date.slice(0, 7)).byId[id]; };
 function balance(ym, label) {
-  T.clear(); const c = T.calc(ym), e = T.eng(ym), recs = e.emps.flatMap(x => x.recs), M = T.sumRecs(recs);
+  T.clear(); const c = T.calc(ym), recs = T.eng(ym).emps.flatMap(x => x.recs), M = T.sumRecs(recs);
   ok(near(M.net, c.net) && near(M.g, c.g), label + ': shift nets add up to the month (' + M.net + ' = ' + c.net + ')');
-  const ps = T.payoutsOf(recs), sum = ps.reduce((a, p) => a + p.t.net, 0);
-  ok(near(sum, c.net), label + ': payouts add up to the month (' + sum.toFixed(2) + ')');
-  return { c, ps, M };
+  return c;
 }
-// 1. DBPŠ, weekly pay: first week under 200 €, second week crosses it
-reset({}, {}, { 'p:billa': weekly });
-sh('2026-12-05', 'BILLA', '08:00', '18:30', 9.142); sh('2026-12-06', 'BILLA', '08:00', '18:30', 9.142);   // 191.98
-sh('2026-12-12', 'BILLA', '08:00', '14:00', 9.142);                                                      // 54.85
-let r = balance('2026-12', 'DBPŠ weekly');
-ok(r.ps.length === 2, 'two weekly payouts');
-ok(near(r.ps[0].t.net, r.ps[0].t.g) && T.dedLabel(r.ps[0].P, r.ps[0].t) === window.I18N.ru.ded_none, 'first week: 100 % gross, label “no deductions”');
-ok(r.ps[0].pay === '2026-12-09', 'first week paid on Wednesday of the next week (' + r.ps[0].pay + ')');
-ok(near(r.ps[1].t.soc, (191.98 + 54.85 - 200) * 0.07), 'second week carries 7 % of the part over 200 € (' + r.ps[1].t.soc + ')');
-ok(T.dedLabel(r.ps[1].P, r.ps[1].t).includes('7'), 'second week label shows 7 %');
-// 2. two employers each under 200 € pay no contributions
-reset({}, {});
-sh('2026-11-03', 'BILLA', '08:00', '18:00', 15); sh('2026-11-04', 'TERNO', '08:00', '18:00', 15);
-r = balance('2026-11', 'two employers');
-ok(near(r.c.soc, 0), 'each employer keeps its own 200 €');
-// 3. one contract on two workplaces shares the base
+// 1. DBPŠ: first shift of 150 € is paid in full, the second carries 7 % of the part over 200 €
+reset();
+const a1 = sh('2026-12-03', 'BILLA', '08:00', '18:00', 15), a2 = sh('2026-12-10', 'BILLA', '08:00', '18:00', 15), a3 = sh('2026-12-17', 'BILLA', '08:00', '18:00', 15);
+ok(near(rec(a1).net, 150), 'first shift 150 € → 150 € net');
+ok(near(rec(a2).soc, 7) && near(rec(a2).net, 143), 'second shift: 7 % of 100 € over 200 € → 143 € (' + rec(a2).net + ')');
+ok(near(rec(a3).soc, 10.5) && near(rec(a3).net, 139.5), 'third shift: 7 % of all 150 € → 139.50 € (' + rec(a3).net + ')');
+ok(T.dedLabel(rec(a1).P, rec(a1)) === window.I18N.ru.ded_none, 'first shift labelled “no deductions”');
+balance('2026-12', 'DBPŠ');
+// order is by date, not by the order shifts were entered
+reset(); const b2 = sh('2026-12-20', 'BILLA', '08:00', '18:00', 15), b1 = sh('2026-12-02', 'BILLA', '08:00', '18:00', 15);
+ok(near(rec(b1).net, 150) && near(rec(b2).net, 143), 'counter follows dates, not entry order');
+// 2. every contract has its own counter
+reset();
+const c1 = sh('2026-11-03', 'BILLA', '08:00', '18:00', 15), c2 = sh('2026-11-04', 'TERNO', '08:00', '18:00', 15);
+ok(near(rec(c1).net, 150) && near(rec(c2).net, 150), 'two workplaces: each its own 200 €');
+// 3. one contract number on two workplaces shares one counter
 reset({}, { billa: '123', kaufland: '123' });
-sh('2026-11-03', 'BILLA', '08:00', '18:00', 15); sh('2026-11-04', 'Kaufland', '08:00', '18:00', 15);
-r = balance('2026-11', 'one contract');
-ok(near(r.c.soc, 7), 'shared contract: 7 % of 100 € (' + r.c.soc + ')');
-// 4. paid shifts are not counted twice
-reset({}, {}, { 'p:billa': weekly });
-sh('2026-12-01', 'BILLA', '08:00', '18:00', 15, true); sh('2026-12-08', 'BILLA', '08:00', '18:00', 15);
-r = balance('2026-12', 'paid and pending');
-ok(near(r.M.paidNet, 150) && near(r.M.net - r.M.paidNet, 150 - 7), 'paid 150 €, still to come 143 €');
-// 5. income tax: DBPŠ month of 700 €
-reset({}, {}, { 'p:billa': weekly });
-for (let d = 1; d <= 7; d++) sh('2026-10-0' + d, 'BILLA', '08:00', '18:00', 10);
-r = balance('2026-10', 'tax month');
-ok(near(r.c.tax, Math.round((700 - 35 - 497.23) * 0.19 * 100) / 100), 'tax 19 % over NČZD (' + r.c.tax + ')');
-ok(r.ps.some(p => T.dedLabel(p.P, p.t).includes('19')), 'a payout shows 7 % + 19 %');
-// 6. employment contract: 9.4 % + 5 % from the first euro
-reset({ kaufland: 'sk_dopc' }, {}, { 'p:kaufland': weekly });
-sh('2026-12-21', 'Kaufland', '08:00', '13:00', 8.25); sh('2026-12-22', 'Kaufland', '08:00', '13:00', 8.25); sh('2026-12-23', 'Kaufland', '08:00', '13:00', 8.25);
-r = balance('2026-12', 'employment contract');
-ok(near(r.c.soc, 11.63) && near(r.c.hea, 6.19), 'pracovný pomer: 9.4 % and 5 % (' + r.c.soc + ', ' + r.c.hea + ')');
-// 7. a week across two months: each month by its own rules, the payout is the sum
-reset({}, {}, { 'p:billa': weekly });
-sh('2026-12-30', 'BILLA', '08:00', '18:00', 25); sh('2027-01-02', 'BILLA', '08:00', '18:00', 25);
-const d1 = balance('2026-12', 'week across months, Dec'), d2 = balance('2027-01', 'week across months, Jan');
-ok(near(d1.c.soc, 3.5) && near(d2.c.soc, 0), 'Dec over 200 € pays, Jan stays under the new 300 €');
-const all = T.payoutsOf(T.recsBetween('2026-12-28', '2027-01-03'));
-ok(all.length === 1 && near(all[0].t.net, d1.c.net + d2.c.net), 'one payout for the week, equal to both parts');
-// 8. changing the pay schedule regroups, the month stays the same
-reset({}, {}, { 'p:billa': { freq: 'month', dom: 15 } });
-sh('2026-12-05', 'BILLA', '08:00', '18:00', 15); sh('2026-12-12', 'BILLA', '08:00', '18:00', 15);
-r = balance('2026-12', 'monthly pay');
-ok(r.ps.length === 1 && r.ps[0].pay === '2027-01-15', 'monthly: one payout on 15 January');
-// 9. yearly refund
-reset({}, {});
-for (let d = 1; d <= 9; d++) sh('2026-07-0' + d, 'BILLA', '08:00', '18:00', 10);
+const d1 = sh('2026-11-03', 'BILLA', '08:00', '18:00', 15), d2 = sh('2026-11-04', 'Kaufland', '08:00', '18:00', 15);
+ok(near(rec(d1).net, 150) && near(rec(d2).net, 143), 'shared contract number: one counter');
+balance('2026-11', 'shared contract');
+// 4. a shift moved to another contract uses that contract's counter and rules
+reset({}, {}, { '0063549': 'sk_dopc' });
+const e1 = sh('2026-12-05', 'BILLA', '08:00', '18:00', 15), e2 = sh('2026-12-06', 'BILLA', '08:00', '18:00', 15, { ctr: 'c:0063549' });
+ok(near(rec(e1).net, 150), 'own contract untouched by the moved shift');
+ok(near(rec(e2).soc, 14.1) && near(rec(e2).hea, 7.5), 'moved shift: 9.4 % + 5 % of the employment contract (' + rec(e2).soc + ', ' + rec(e2).hea + ')');
+balance('2026-12', 'moved shift');
+// 5. income tax: DBPŠ month of 700 €, the shift that passes NČZD carries the tax
+reset();
+const f = []; for (let d = 1; d <= 7; d++) f.push(sh('2026-10-0' + d, 'BILLA', '08:00', '18:00', 10));
+const c5 = balance('2026-10', 'tax month');
+ok(near(c5.tax, Math.round((700 - 35 - 497.23) * 0.19 * 100) / 100), 'month tax 19 % over NČZD (' + c5.tax + ')');
+ok(near(rec(f[4]).tax, 0) && rec(f[5]).tax > 0 && T.dedLabel(rec(f[5]).P, rec(f[5])).includes('19'), 'tax starts on the shift that passes NČZD, label 7 % + 19 %');
+// 6. employment contract: 9.4 % and 5 % from the first euro
+reset({ kaufland: 'sk_dopc' });
+for (let d = 21; d <= 23; d++) sh('2026-12-' + d, 'Kaufland', '08:00', '13:00', 8.25);
+const c6 = balance('2026-12', 'employment contract');
+ok(near(c6.soc, 11.63) && near(c6.hea, 6.19), 'pracovný pomer: 9.4 % and 5 % (' + c6.soc + ', ' + c6.hea + ')');
+// 7. January 2027 uses 300 €
+reset(); const g1 = sh('2027-01-02', 'BILLA', '08:00', '18:00', 28);
+ok(near(rec(g1).net, 280), '2027: 280 € stays under the new 300 €');
+// 8. yearly refund
+reset(); for (let d = 1; d <= 9; d++) sh('2026-07-0' + d, 'BILLA', '08:00', '18:00', 10);
 T.clear(); const Y = T.yearTax(2026);
 ok(Y.back > 0 && near(Y.back, Y.withheld), 'tax withheld in one big month comes back for the year (' + Y.back + ')');
 return out;

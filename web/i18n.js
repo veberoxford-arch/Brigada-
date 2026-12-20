@@ -79,7 +79,7 @@ ru: {
  yt_fine:'Вернуть налог можно после конца года: попроси работодателя сделать ročné zúčtovanie до 15 февраля или подай daňové priznanie до 31 марта. Расчёт примерный и учитывает смены и расчётные листы в приложении.',
  yt_plan:'Будущие смены года уже учтены, они показаны бледнее.',
  yt_final_p:'Окончательный налог без заявления не возвращается.',
- two_decl:'Льгота NČZD учтена сразу у нескольких работодателей. Подписать заявление можно только у одного, иначе за год придётся доплатить налог.',
+ two_decl:'Льготы (200 € без взносов и NČZD) учтены сразу у нескольких работодателей. Каждую можно применять только у одного, иначе потом придётся доплатить.',
  yt_slip:'по листу',
  slip_h:'Расчётные листы',
  slip_contract:'Договор {0}',
@@ -89,6 +89,7 @@ ru: {
  place_tax_none:'Места появятся здесь после первой смены.',
  prof_def:'Основной: {0}',
  place_prof:'Вариант налогов', place_contract:'№ договора',
+ a_share:'Взносы и налог считаются за весь месяц и делятся между всеми сменами месяца пропорционально заработку. Поэтому у отдельных дней на руки меньше брутто, даже если сами по себе они меньше 200 €.',
  _pl:{ slip:{one:'расчётный лист',few:'расчётных листа',many:'расчётных листов',other:'расчётного листа'}, shift:{one:'смена',few:'смены',many:'смен',other:'смены'}, note:{one:'заметка',few:'заметки',many:'заметок',other:'заметки'} }
 },
 uk: {
@@ -170,7 +171,7 @@ uk: {
  yt_fine:'Повернути податок можна після кінця року: попроси роботодавця зробити ročné zúčtovanie до 15 лютого або подай daňové priznanie до 31 березня. Розрахунок приблизний і враховує зміни й розрахункові листи в застосунку.',
  yt_plan:'Майбутні зміни року вже враховані, вони показані блідіше.',
  yt_final_p:'Остаточний податок без заяви не повертається.',
- two_decl:'Пільга NČZD врахована одразу в кількох роботодавців. Підписати заяву можна лише в одного, інакше за рік доведеться доплатити податок.',
+ two_decl:'Пільги (200 € без внесків і NČZD) враховані одразу в кількох роботодавців. Кожну можна застосовувати лише в одного, інакше потім доведеться доплатити.',
  yt_slip:'за листом',
  slip_h:'Розрахункові листи',
  slip_contract:'Договір {0}',
@@ -180,6 +181,7 @@ uk: {
  place_tax_none:'Місця з’являться тут після першої зміни.',
  prof_def:'Основний: {0}',
  place_prof:'Варіант податків', place_contract:'№ договору',
+ a_share:'Внески й податок рахуються за весь місяць і діляться між усіма змінами місяця пропорційно заробітку. Тому в окремих днів на руки менше за брутто, навіть якщо самі по собі вони менші за 200 €.',
  _pl:{ slip:{one:'розрахунковий лист',few:'розрахункові листи',many:'розрахункових листів',other:'розрахункового листа'}, shift:{one:'зміна',few:'зміни',many:'змін',other:'зміни'}, note:{one:'нотатка',few:'нотатки',many:'нотаток',other:'нотатки'} }
 },
 sk: {
@@ -261,7 +263,7 @@ sk: {
  yt_fine:'Daň sa dá vrátiť po skončení roka: požiadaj zamestnávateľa o ročné zúčtovanie do 15. februára alebo podaj daňové priznanie do 31. marca. Výpočet je orientačný a berie do úvahy zmeny a výplatné pásky v aplikácii.',
  yt_plan:'Budúce zmeny v roku sú už započítané, sú zobrazené bledšie.',
  yt_final_p:'Konečná daň bez vyhlásenia sa nevracia.',
- two_decl:'Úľava NČZD je započítaná u viacerých zamestnávateľov. Vyhlásenie môžeš podpísať len u jedného, inak budeš za rok doplácať daň.',
+ two_decl:'Úľavy (200 € bez odvodov a NČZD) sú započítané u viacerých zamestnávateľov. Každú môžeš uplatniť len u jedného, inak budeš neskôr doplácať.',
  yt_slip:'podľa pásky',
  slip_h:'Výplatné pásky',
  slip_contract:'Zmluva {0}',
@@ -271,6 +273,7 @@ sk: {
  place_tax_none:'Miesta sa tu zobrazia po prvej zmene.',
  prof_def:'Hlavný: {0}',
  place_prof:'Variant daní', place_contract:'Číslo zmluvy',
+ a_share:'Odvody a daň sa počítajú za celý mesiac a rozdelia sa medzi všetky zmeny v mesiaci podľa zárobku. Preto majú jednotlivé dni v čistom menej ako brutto, aj keď sú samy osebe pod 200 €.',
  _pl:{ slip:{one:'výplatná páska',few:'výplatné pásky',many:'výplatnej pásky',other:'výplatných pások'}, shift:{one:'zmena',few:'zmeny',many:'zmeny',other:'zmien'}, note:{one:'poznámka',few:'poznámky',many:'poznámky',other:'poznámok'} }
 },
 en: {
@@ -352,7 +355,7 @@ en: {
  yt_fine:'You can get tax back after the year ends: ask your employer for ročné zúčtovanie by 15 February or file daňové priznanie by 31 March. Estimates only, based on the shifts and payslips in the app.',
  yt_plan:'Upcoming shifts this year are already included and shown faded.',
  yt_final_p:'Final withholding tax without a declaration is not refunded.',
- two_decl:'The NČZD allowance is counted with more than one employer. You can sign the declaration with only one, otherwise you’ll owe tax for the year.',
+ two_decl:'The allowances (€200 free of contributions and NČZD) are counted with more than one employer. Each can be used with only one, otherwise you’ll pay extra later.',
  yt_slip:'payslip',
  slip_h:'Payslips',
  slip_contract:'Contract {0}',
@@ -362,6 +365,7 @@ en: {
  place_tax_none:'Workplaces appear here after your first shift.',
  prof_def:'Main: {0}',
  place_prof:'Tax option', place_contract:'Contract no.',
+ a_share:'Contributions and tax are worked out for the whole month and split across all its shifts by earnings. That’s why single days show less than gross even if they are under €200 on their own.',
  _pl:{ slip:{one:'payslip',other:'payslips'}, shift:{one:'shift',other:'shifts'}, note:{one:'note',other:'notes'} }
 }
 };

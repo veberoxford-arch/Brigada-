@@ -19,7 +19,7 @@ const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const safeId = s => String(s).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || nid();
 const cap = s => s ? s.charAt(0).toLocaleUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 
 /* ---------- tax presets (2026) ---------- */
 const TAXP = {
@@ -150,15 +150,16 @@ function calc(ym, extra, only) {
   let list = Object.values(S.shifts).filter(s => s.date && s.date.startsWith(ym) && (!only || only(s)));
   if (extra) list = list.concat([extra]);
   const G = {};
-  list.forEach(s => { const r = refOfPlace(s.place); (G[r] = G[r] || []).push(s); });
-  const refs = Object.keys(G).sort((a, b) => (a === 'def' ? -1 : b === 'def' ? 1 : a.localeCompare(b)));
-  if (refs.length <= 1) { const r = refs[0] || 'def', c = calcList(list, taxFor(ym, profOf(r))); c.groups = [{ ref: r, P: taxFor(ym, profOf(r)), c }]; return c; }
-  const groups = refs.map(r => { const P = taxFor(ym, profOf(r)); return { ref: r, P, c: calcList(G[r], P) }; });
+  list.forEach(s => { const e = employerOf(s.place); (G[e] = G[e] || []).push(s); });
+  const emps = Object.keys(G).sort();
+  const mk = e => { const ref = refOfPlace(G[e][0].place), P = taxFor(ym, profOf(ref)); return { emp: e, ref, P, names: [...new Set(G[e].map(s => (s.place || t('no_name')).trim()))], c: calcList(G[e], P) }; };
+  if (emps.length <= 1) { if (!emps.length) { const P = taxFor(ym); const c = calcList([], P); c.groups = [{ emp: '', ref: 'def', P, names: [], c }]; return c; } const x = mk(emps[0]); x.c.groups = [x]; x.c.list = list; return x.c; }
+  const groups = emps.map(mk);
   const sum = k => r2(groups.reduce((a, x) => a + (+x.c[k] || 0), 0));
   return { list, groups, h: list.reduce((a, s) => a + hrs(s), 0), g: sum('g'), soc: sum('soc'), hea: sum('hea'), tax: sum('tax'), base: sum('base'), taxBase: sum('taxBase'), net: sum('net'), wh: groups.every(x => x.c.wh) };
 }
-function calcList(list, P) {
-  const h = list.reduce((a, s) => a + hrs(s), 0), g = r2(list.reduce((a, s) => a + gross(s), 0));
+function calcList(list, P, gAt) {
+  const h = list.reduce((a, s) => a + hrs(s), 0), g = gAt != null ? r2(gAt) : r2(list.reduce((a, s) => a + gross(s), 0));
   const so = contrib(P.soc, g), he = contrib(P.hea, g), T = P.tax;
   const base = r2(g - (T.deduct ? so.amt + he.amt : 0));
   let tax = 0, taxBase = 0, wh = false, credit = 0, raw = 0, allowUsed = 0;
@@ -176,7 +177,19 @@ function rating(place) { const l = Object.values(S.notes).filter(n => key(n.plac
 const starsH = v => { const r = Math.round(v); return `<span class="stars" aria-label="${esc(t('of5', f1(v)))}">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span>`; };
 function freq(k) { const c = {}, nm = {}; Object.values(S.shifts).forEach(s => { const v = String(s[k] || '').trim(); if (v) { c[key(v)] = (c[key(v)] || 0) + 1; nm[key(v)] = v; } }); return Object.keys(c).filter(x => c[x] > 2).sort((a, b) => c[b] - c[a]).map(x => nm[x]); }
 const lastAt = p => Object.values(S.shifts).filter(s => key(s.place) === key(p)).sort((a, b) => (b.date + b.from).localeCompare(a.date + a.from))[0];
-const monthKf = () => { const K = {}; return ym => { if (!(ym in K)) { const c = calc(ym); K[ym] = c.g ? c.net / c.g : 0; } return K[ym]; }; };
+/* Each workplace (or contract) is its own employer. Within a month its shifts are taken in date order and each shift
+   carries the deductions that its own earnings add, so the first shifts use the tax-free part (e.g. the first 200 €). */
+const employerOf = place => contractOf(place) ? 'c:' + contractOf(place) : 'p:' + key(place);
+function shiftNets(ym) {
+  const out = {}, c = calc(ym);
+  c.groups.forEach(({ P, c: k }) => {
+    const l = k.list.slice().sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from) || String(a.id).localeCompare(String(b.id)));
+    let cum = 0, prevDed = 0;
+    l.forEach(s => { const g = gross(s); cum += g; const x = calcList([], P, cum), ded = r2(x.soc + x.hea + x.tax); out[s.id] = r2(g - (ded - prevDed)); prevDed = ded; });
+  });
+  return out;
+}
+const netOfShift = () => { const K = {}; return s => { const ym = s.date.slice(0, 7); if (!K[ym]) K[ym] = shiftNets(ym); return K[ym][s.id] ?? gross(s); }; };
 let tt; function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2400); }
 function roll(el, v, fmt) {
   const from = el._v == null ? v : el._v; el._v = v; cancelAnimationFrame(el._r);
@@ -190,7 +203,7 @@ function knob(seg) { const b = seg.querySelector('[aria-pressed=true]'), k = seg
 /* ---------- week ---------- */
 function renderHeads() { document.querySelectorAll('.mName:not(#aLabel)').forEach(e => e.textContent = monName(sm)); }
 function renderWeekHero() {
-  const c = calc(sm), sh = paidShare(c), up = c.list.filter(x => !x.paid).length, pn = r2(c.net * sh);
+  const c = calc(sm), nf = netOfShift(), up = c.list.filter(x => !x.paid).length, pn = r2(c.list.filter(x => x.paid).reduce((a, x) => a + nf(x), 0)), sh = c.g ? c.list.filter(x => x.paid).reduce((a, x) => a + gross(x), 0) / c.g : 0;
   roll($('wNet'), c.net, eur);
   $('wSub').textContent = hf(c.h) + ' · ' + cnt(c.list.length, 'shift') + (c.list.length ? ' · ' + (up ? t('unpaid_n', up) : t('all_paid')) : '');
   $('wLeg').innerHTML = `<span class="g">${esc(t('paid_approx', eur(pn)))}</span><span>${esc(t('wait_approx', eur(c.net - pn)))}</span>`;
@@ -235,9 +248,9 @@ function renderEarn() {
   c.list.forEach(s => { const k = (s.place || t('no_name')).trim(), o = by[k] = by[k] || { h: 0, g: 0, n: 0 }; o.h += hrs(s); o.g += gross(s); o.n++; });
   const ln = (a, b) => `<div class="ln"><span>${esc(a)}</span><span class="n">${b}</span></div>`;
   let html = `<div class="stp"><div class="sh2"><b>${esc(t('s_gross'))}</b><span class="n">${eur(c.g)}</span></div><p>${esc(t('s_gross_p'))}</p>${Object.entries(by).map(([p, v]) => ln(p + ' · ' + cnt(v.n, 'shift') + ' · ' + hf(v.h), eur(v.g))).join('') || ln(t('s_no_shifts'), '')}</div>`;
-  G.forEach(({ ref, P, c: k }) => {
+  G.forEach(({ ref, P, names, c: k }) => {
     const T = P.tax;
-    if (G.length > 1) html += `<h3 class="grp"><span>${esc(profName(ref))}</span><span class="n">${eur(k.g)}</span></h3>`;
+    if (G.length > 1) html += `<h3 class="grp"><span>${esc(names.join(', '))}<small>${esc(profName(ref))}</small></span><span class="n">${eur(k.g)}</span></h3>`;
     html += `<div class="stp"><div class="sh2"><b>${esc(t('soc_h'))}</b><span class="n">${neg(k.soc)}</span></div><p>${esc(socText(k.socBase, P.soc.mode, +P.soc.thr, k.g))}</p>${k.parts ? k.parts.map(([n, p, a]) => ln(n + ' ' + pct(p), neg(a))).join('') : (P.soc.mode !== 'none' ? ln(t('soc_h') + ' ' + pct(P.soc.pct), neg(k.soc)) : '')}</div>`;
     html += P.hea.mode === 'none' ? `<div class="stp"><div class="sh2"><b>${esc(t('hea_h'))}</b><span class="n">${eur(0)}</span></div><p>${esc(t('hea_none'))}</p></div>`
       : `<div class="stp"><div class="sh2"><b>${esc(t('hea_h'))}</b><span class="n">${neg(k.hea)}</span></div><p>${esc(socText(k.heaBase, P.hea.mode, +P.hea.thr, k.g))}</p>${ln(t('hea_h') + ' ' + pct(P.hea.pct), neg(k.hea))}</div>`;
@@ -251,10 +264,10 @@ function renderEarn() {
     }
     html += tx + '</div>';
   });
-  const dbl = G.filter(x => x.P.tax.decl && x.P.tax.allow !== 'none' && x.c.g > 0).length > 1;
+  const dbl = G.filter(x => x.P.tax.decl && x.P.tax.allow !== 'none' && x.c.g > 0).length > 1 || G.filter(x => x.P.soc.mode === 'above' && x.c.g > 0).length > 1;
   html += `<div class="stp tot"><div class="sh2"><b>${esc(t('s_net'))}</b><span class="n">${eur(c.net)}</span></div></div>`;
   html += renderPayMonth();
-  html += `<p class="fine">${dbl ? esc(t('two_decl')) + ' ' : ''}${esc(t('profile_used', G.map(x => profName(x.ref)).join(', ')))} ${esc(t('s_fine'))}</p>`;
+  html += `<p class="fine">${dbl ? esc(t('two_decl')) + ' ' : ''}${esc(t('profile_used', [...new Set(G.map(x => profName(x.ref)))].join(', ')))} ${esc(t('s_fine'))}</p>`;
   $('eSteps').innerHTML = html;
   const Pp = v => r2(v * sh), O = v => r2(v - r2(v * sh)), mm = (v, f) => f ? neg(v) : eur(v);
   const rows = [[t('row_gross'), c.g, 0], [t('row_soc'), c.soc, 1]].concat(anyHea ? [[t('row_hea'), c.hea, 1]] : []).concat([[t('row_tax'), c.tax, 1], [t('row_net'), c.net, 0]]);
@@ -345,12 +358,12 @@ function renderStats() {
   const R = range(); $('aLabel').textContent = R.label;
   document.querySelectorAll('[data-am]').forEach(b => b.setAttribute('aria-pressed', b.dataset.am === aMode));
   knob($('aSeg'));
-  $('aCust').hidden = aMode !== 'c'; $('aNav').style.visibility = aMode === 'c' ? 'hidden' : '';
+  $('aCust').hidden = aMode !== 'c'; $('aNav').style.display = aMode === 'c' ? 'none' : '';
   if (aMode === 'c') { if (document.activeElement !== $('aFrom')) $('aFrom').value = R.a; if (document.activeElement !== $('aTo')) $('aTo').value = R.b; }
-  const kf = monthKf(), list = Object.values(S.shifts).filter(s => s.date >= R.a && s.date <= R.b);
+  const nf = netOfShift(), list = Object.values(S.shifts).filter(s => s.date >= R.a && s.date <= R.b);
   const pls = {}, T = { g: 0, net: 0, h: 0, n: 0 }, ser = {};
   list.forEach(s => {
-    const g = gross(s), nt = g * kf(s.date.slice(0, 7)), h = hrs(s), p = (s.place || t('no_name')).trim(), o = pls[key(p)] = pls[key(p)] || { name: p, g: 0, net: 0, h: 0, n: 0 };
+    const g = gross(s), nt = nf(s), h = hrs(s), p = (s.place || t('no_name')).trim(), o = pls[key(p)] = pls[key(p)] || { name: p, g: 0, net: 0, h: 0, n: 0 };
     o.g += g; o.net += nt; o.h += h; o.n++; T.g += g; T.net += nt; T.h += h; T.n++;
     const sk = R.by === 'm' ? s.date.slice(0, 7) : s.date; ser[sk] = (ser[sk] || 0) + nt;
   });
@@ -726,7 +739,7 @@ function xRange() {
 const xShifts = R => Object.values(S.shifts).filter(s => s.date >= R.a && s.date <= R.b).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
 function renderExport() {
   document.querySelectorAll('#xSeg [data-x]').forEach(b => b.setAttribute('aria-pressed', b.dataset.x === xMode)); knob($('xSeg'));
-  const R = xRange(), l = xShifts(R), kf = monthKf(), h = l.reduce((a, s) => a + hrs(s), 0), net = l.reduce((a, s) => a + gross(s) * kf(s.date.slice(0, 7)), 0);
+  const R = xRange(), l = xShifts(R), nf = netOfShift(), h = l.reduce((a, s) => a + hrs(s), 0), net = l.reduce((a, s) => a + nf(s), 0);
   $('xLabel').textContent = R.label;
   $('xPrev').innerHTML = [[t('sum_shifts'), l.length], [t('sum_hours'), hf(h)], [t('sum_net'), eur(net)]].map(([a, b]) => `<div><span>${esc(a)}</span><b class="n">${b}</b></div>`).join('');
   $('xSave').disabled = !l.length; $('xShare').hidden = !(NB && NB.shareFile); $('xShare').disabled = !l.length;
@@ -751,8 +764,8 @@ async function makePdf() {
   doc.setFontSize(9); doc.text(t('pdf_made', fdm(today()) + '.' + today().slice(0, 4)), W - M, 50, { align: 'right' }); doc.text(t('profile_used', taxName()).replace(/\.$/, ''), W - M, 64, { align: 'right' });
   // summary
   const yms = [...new Set(list.map(s => s.date.slice(0, 7)))].sort(), months = yms.map(ym => ({ ym, c: calc(ym) }));
-  const kf = monthKf(); let G = 0, H = 0, NET = 0, PAID = 0;
-  list.forEach(s => { const g = gross(s), k = kf(s.date.slice(0, 7)); G += g; H += hrs(s); NET += g * k; if (s.paid) PAID += g * k; });
+  const nf = netOfShift(); let G = 0, H = 0, NET = 0, PAID = 0;
+  list.forEach(s => { const g = gross(s), n = nf(s); G += g; H += hrs(s); NET += n; if (s.paid) PAID += n; });
   const sums = [[t('sum_shifts'), String(list.length)], [t('sum_hours'), hf(H)], [t('sum_gross'), eur(G)], [t('sum_ded'), eur(G - NET)], [t('sum_net'), eur(NET)], [t('sum_paid'), eur(PAID)]];
   const bw = (W - 2 * M - 5 * 8) / 6;
   sums.forEach(([lb, v], i) => { const x = M + i * (bw + 8), y = 120; doc.setFillColor(i === 4 ? 232 : 243, i === 4 ? 239 : 246, i === 4 ? 255 : 252); doc.roundedRect(x, y, bw, 50, 8, 8, 'F'); doc.setTextColor(...MUTE); doc.setFont('Inter', 'normal'); doc.setFontSize(7.5); doc.text(lb, x + 8, y + 16, { maxWidth: bw - 12 }); doc.setTextColor(...(i === 4 ? ACC : INK)); doc.setFont('Inter', 'bold'); doc.setFontSize(11); doc.text(v, x + 8, y + 38, { maxWidth: bw - 12 }); });
